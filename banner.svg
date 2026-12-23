@@ -120,7 +120,7 @@
     <circle cx="878" cy="229" r="3" fill="#34d399">
       <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" repeatCount="indefinite"/>
     </circle>
-    <text x="888" y="233"><tspan fill="#5c6a7e">CHECKS</tspan><tspan dx="8" fill="#34d399">89 PASS</tspan></text>
+    <text x="888" y="233"><tspan fill="#5c6a7e">CHECKS</tspan><tspan dx="8" fill="#34d399">134 PASS</tspan></text>
   </g>
 
   <!-- network motif -->
