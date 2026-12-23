@@ -5,3 +5,4 @@ server/data/
 *.log
 server.pid
 shots/
+.session_secret

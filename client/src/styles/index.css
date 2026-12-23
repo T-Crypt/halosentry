@@ -136,8 +136,22 @@ body {
   animation: logoPulse 2.2s ease-in-out infinite;
 }
 
+/* Wordmark shimmer: the banner's animated gradient, in the UI. */
+@keyframes wordmarkShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.wordmark {
+  background: linear-gradient(90deg, #22d3ee, #5b9dff 55%, #a78bfa);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wordmarkShift 9s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .skeleton, .pulse-ring, .link-suspicious, .logo-pulse, .fade-up {
+  .skeleton, .pulse-ring, .link-suspicious, .logo-pulse, .fade-up, .wordmark {
     animation: none;
   }
 }

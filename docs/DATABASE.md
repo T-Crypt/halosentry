@@ -1,4 +1,4 @@
-# Halosentry database schema
+# HaloSentry database schema
 
 SQLite file at `server/data/halosentry.db` (WAL mode, foreign keys ON). Created and seeded on first
 boot from `server/schema.sql`; delete the file to reseed. The seed is deterministic (fixed PRNG

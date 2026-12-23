@@ -35,7 +35,7 @@ export function Login() {
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <Logo size={52} className="logo-pulse" />
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-[0.28em] text-snow">HALOSENTRY</h1>
+            <h1 className="font-display wordmark text-2xl font-bold tracking-[0.28em]">HALOSENTRY</h1>
             <p className="mt-1 text-[11px] tracking-[0.2em] text-faint uppercase">Security Command Center</p>
           </div>
         </div>

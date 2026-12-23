@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="bs-title bs-desc">
+  <title id="bs-title">HaloSentry</title>
+  <desc id="bs-desc">HaloSentry: local-first security command center, built entirely by a local model on an RTX 4090.</desc>
+
+  <defs>
+    <linearGradient id="bs-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f15"/>
+      <stop offset="1" stop-color="#07090d"/>
+    </linearGradient>
+    <linearGradient id="bs-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="bs-wm" gradientUnits="userSpaceOnUse" x1="248" y1="0" x2="880" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.55" stop-color="#5b9dff"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+      <animate attributeName="x1" values="248;448;248" dur="9s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="880;1080;880" dur="9s" repeatCount="indefinite"/>
+    </linearGradient>
+    <radialGradient id="bs-glow-c" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bs-glow-v" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bs-glow-core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bs-sweep" gradientUnits="userSpaceOnUse" x1="150" y1="150" x2="202" y2="113">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bs-scan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#22d3ee" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="bs-soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="bs-noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.05"/>
+      </feComponentTransfer>
+      <feComposite operator="in" in2="SourceGraphic"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect width="1200" height="300" fill="url(#bs-bg)"/>
+
+  <!-- drifting grid, one cell per cycle so the loop is seamless -->
+  <g stroke="#1d2636" stroke-width="1" opacity="0.35">
+    <animateTransform attributeName="transform" type="translate" from="0 0" to="80 60" dur="24s" repeatCount="indefinite"/>
+    <path d="M-80 0V360M0 0V360M80 0V360M160 0V360M240 0V360M320 0V360M400 0V360M480 0V360M560 0V360M640 0V360M720 0V360M800 0V360M880 0V360M960 0V360M1040 0V360M1120 0V360M1200 0V360M1280 0V360"/>
+    <path d="M0 -60H1200M0 0H1200M0 60H1200M0 120H1200M0 180H1200M0 240H1200M0 300H1200M0 360H1200"/>
+  </g>
+
+  <!-- light pools -->
+  <ellipse cx="150" cy="20" rx="320" ry="230" fill="url(#bs-glow-c)">
+    <animate attributeName="opacity" values="0.75;1;0.75" dur="9s" repeatCount="indefinite"/>
+  </ellipse>
+  <ellipse cx="1050" cy="40" rx="340" ry="250" fill="url(#bs-glow-v)">
+    <animate attributeName="opacity" values="1;0.7;1" dur="12s" repeatCount="indefinite"/>
+  </ellipse>
+
+  <!-- emblem: radar rings, sweep, shield -->
+  <g>
+    <circle cx="150" cy="150" r="46" fill="url(#bs-glow-core)">
+      <animate attributeName="opacity" values="0.6;1;0.6" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="150" cy="150" r="62" fill="none" stroke="#22d3ee" stroke-width="1.5">
+      <animate attributeName="r" values="62;108" dur="3s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.5;0" dur="3s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="150" cy="150" r="74" fill="none" stroke="#22d3ee" stroke-width="1" opacity="0.18"/>
+    <circle cx="150" cy="150" r="64" fill="none" stroke="url(#bs-ring)" stroke-width="2" stroke-dasharray="10 14" opacity="0.85">
+      <animateTransform attributeName="transform" type="rotate" from="0 150 150" to="360 150 150" dur="26s" repeatCount="indefinite"/>
+    </circle>
+    <path d="M150 150 L150 86 A64 64 0 0 1 202.4 113.3 Z" fill="url(#bs-sweep)">
+      <animateTransform attributeName="transform" type="rotate" from="0 150 150" to="360 150 150" dur="5.5s" repeatCount="indefinite"/>
+    </path>
+    <circle r="3" fill="#5b9dff" opacity="0.8">
+      <animateMotion dur="16s" repeatCount="indefinite"
+        path="M150 76 A74 74 0 0 1 224 150 A74 74 0 0 1 150 224 A74 74 0 0 1 76 150 A74 74 0 0 1 150 76 Z"/>
+    </circle>
+    <g transform="translate(111.6 111.6) scale(1.2)" fill="none" stroke-linejoin="round">
+      <path d="M32 16 20 20v10c0 8 5 13.5 12 17 7-3.5 12-9 12-17V20l-12-4z" fill="url(#bs-ring)" opacity="0.28" stroke="none"/>
+      <path d="M32 4 8 12v18c0 14 10 24 24 30 14-6 24-16 24-30V12L32 4z" stroke="url(#bs-ring)" stroke-width="3.5"/>
+      <circle cx="32" cy="30" r="5" stroke="#22d3ee" stroke-width="2.5"/>
+      <path d="M32 35v9" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <text x="248" y="140" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="52" font-weight="700" letter-spacing="9" fill="url(#bs-wm)" filter="url(#bs-soft)" opacity="0.35">HALOSENTRY</text>
+  <text x="248" y="140" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="52" font-weight="700" letter-spacing="9" fill="url(#bs-wm)">HALOSENTRY</text>
+  <text x="252" y="174" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="14" letter-spacing="5" fill="#8b98ab">LOCAL-FIRST SECURITY COMMAND CENTER</text>
+
+  <!-- divider with a travelling light -->
+  <line x1="248" y1="196" x2="1140" y2="196" stroke="#1d2636"/>
+  <line x1="248" y1="196" x2="1140" y2="196" stroke="url(#bs-wm)" stroke-width="1.5" stroke-dasharray="90 802">
+    <animate attributeName="stroke-dashoffset" from="0" to="-892" dur="4.5s" repeatCount="indefinite"/>
+  </line>
+
+  <!-- stat chips -->
+  <g font-family="'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" letter-spacing="1">
+    <rect x="248" y="214" width="252" height="30" rx="15" fill="#0f141c" stroke="#1d2636"/>
+    <text x="268" y="233"><tspan fill="#5c6a7e">MODEL</tspan><tspan dx="10" fill="#8b98ab">QWEN4-35B-A3B Q6_K</tspan></text>
+    <rect x="512" y="214" width="196" height="30" rx="15" fill="#0f141c" stroke="#1d2636"/>
+    <text x="532" y="233"><tspan fill="#5c6a7e">SILICON</tspan><tspan dx="10" fill="#8b98ab">RTX 4090 24 GB</tspan></text>
+    <rect x="720" y="214" width="128" height="30" rx="15" fill="#0f141c" stroke="#1d2636"/>
+    <text x="740" y="233"><tspan fill="#5c6a7e">BUILD</tspan><tspan dx="10" fill="#34d399">22 MIN</tspan></text>
+    <rect x="860" y="214" width="150" height="30" rx="15" fill="#0f141c" stroke="#1d2636"/>
+    <circle cx="878" cy="229" r="3" fill="#34d399">
+      <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" repeatCount="indefinite"/>
+    </circle>
+    <text x="888" y="233"><tspan fill="#5c6a7e">CHECKS</tspan><tspan dx="8" fill="#34d399">89 PASS</tspan></text>
+  </g>
+
+  <!-- network motif -->
+  <g>
+    <g stroke="#22d3ee" stroke-width="1" opacity="0.35">
+      <path d="M1010 70 1080 50M1080 50 1130 95M1130 95 1050 110M1050 110 1120 140M1010 70 1050 110"/>
+    </g>
+    <path d="M1050 110 1150 70" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="5 5">
+      <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="1.2s" repeatCount="indefinite"/>
+    </path>
+    <circle cx="1050" cy="110" r="4.5" fill="none" stroke="#ff4d6d" stroke-width="1">
+      <animate attributeName="r" values="4.5;14" dur="2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.7;0" dur="2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="1010" cy="70" r="3.5" fill="#22d3ee"/>
+    <circle cx="1080" cy="50" r="3.5" fill="#22d3ee"/>
+    <circle cx="1130" cy="95" r="3.5" fill="#5b9dff"/>
+    <circle cx="1050" cy="110" r="4.5" fill="#0f141c" stroke="#ff4d6d" stroke-width="1.5"/>
+    <circle cx="1120" cy="140" r="3.5" fill="#34d399"/>
+    <circle cx="1150" cy="70" r="3" fill="#fbbf24"/>
+    <circle r="2" fill="#22d3ee">
+      <animateMotion dur="3s" repeatCount="indefinite" path="M1010 70 L1080 50 L1130 95"/>
+    </circle>
+    <circle r="2" fill="#5b9dff">
+      <animateMotion dur="2.2s" begin="0.8s" repeatCount="indefinite" path="M1050 110 L1120 140"/>
+    </circle>
+    <circle r="1.8" fill="#fbbf24">
+      <animateMotion dur="2.6s" begin="0.4s" repeatCount="indefinite" path="M1150 70 L1050 110"/>
+    </circle>
+  </g>
+
+  <!-- scanline sweep -->
+  <rect x="-160" y="0" width="160" height="300" fill="url(#bs-scan)">
+    <animateTransform attributeName="transform" type="translate" from="0 0" to="1520 0" dur="8s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- film grain -->
+  <rect width="1200" height="300" fill="#ffffff" filter="url(#bs-noise)" opacity="0.5"/>
+
+  <!-- bottom hairline -->
+  <line x1="0" y1="299" x2="1200" y2="299" stroke="url(#bs-wm)" opacity="0.3"/>
+</svg>

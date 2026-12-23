@@ -1,4 +1,4 @@
-# Halosentry API
+# HaloSentry API
 
 Base path: `/api`. All responses are JSON. Authenticated endpoints require the `halosentry_session`
 cookie returned by login.

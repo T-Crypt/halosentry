@@ -1,4 +1,4 @@
--- Halosentry schema. Applied automatically on first run (see server/db.ts).
+-- HaloSentry schema. Applied automatically on first run (see server/db.ts).
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
