@@ -184,4 +184,4 @@ consecutive runs against one database each pass with no residue. This also drove
 now reports router placeholder assets it creates for link targets in `new_assets` (previously
 invisible to callers, and to cleanup).
 
-Current totals: 59 unit tests, 133 smoke checks, all passing on Node v26.8.2.
+Current totals: 59 unit tests, 134 smoke checks, all passing on Node v26.8.2.
