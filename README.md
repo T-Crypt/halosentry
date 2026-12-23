@@ -77,29 +77,29 @@ every shot changes.
 
 Dashboard: posture gauge, 30-day trend, score contributions and the projected contagion panel.
 
-![Dashboard](docs/screens/dashboard.png)
+![Dashboard](docs/screens/1.0.0/dashboard.png)
 
 Network topology with the horizon scrubber at T+0. Node fill and rings show projected compromise
 likelihood; a ring marks 50% and above.
 
-![Network topology](docs/screens/network.png)
+![Network topology](docs/screens/1.0.0/network.png)
 
 Threat intel with a campaign open: MITRE technique chips, 30-day activity and related incidents.
 
-![Threat intelligence](docs/screens/threats.png)
+![Threat intelligence](docs/screens/1.0.0/threats.png)
 
 Vulnerability inventory with the detail drawer: remediation, affected assets and per-host risk.
 
-![Vulnerabilities](docs/screens/vulnerabilities.png)
+![Vulnerabilities](docs/screens/1.0.0/vulnerabilities.png)
 
 Incident detail: investigation timeline, evidence records, workflow state and remediation actions.
 
-![Incident detail](docs/screens/incidents.png)
+![Incident detail](docs/screens/1.0.0/incidents.png)
 
 Sandbox with three quarantine picks dropped in: baseline against scenario curves, end-of-horizon
 deltas and the ranked recommendation list.
 
-![Counterfactual sandbox](docs/screens/sandbox.png)
+![Counterfactual sandbox](docs/screens/1.0.0/sandbox.png)
 
 ## Run it
 
