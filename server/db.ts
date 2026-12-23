@@ -38,6 +38,13 @@ function migrate(db: DatabaseSync): void {
   if (!assetCols.includes("quarantined")) {
     db.exec("ALTER TABLE assets ADD COLUMN quarantined INTEGER NOT NULL DEFAULT 0");
   }
+  const scenCols = qAll<{ name: string }>(db, "PRAGMA table_info(sandbox_scenarios)").map((c) => c.name);
+  if (!scenCols.includes("status")) {
+    db.exec("ALTER TABLE sandbox_scenarios ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  }
+  if (!scenCols.includes("revert_json")) {
+    db.exec("ALTER TABLE sandbox_scenarios ADD COLUMN revert_json TEXT");
+  }
 }
 
 /** Parse a JSON column defensively; bad JSON degrades to an empty array. */

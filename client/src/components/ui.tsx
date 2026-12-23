@@ -150,7 +150,7 @@ export function Select<T extends string>({
       aria-label={ariaLabel}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as T)}
-      className="rounded-lg border border-edge bg-carbon px-2.5 py-1.5 text-[12px] text-snow focus:border-glow-cyan/50 focus:outline-none disabled:opacity-50"
+      className="min-w-0 max-w-full rounded-lg border border-edge bg-carbon px-2.5 py-1.5 text-[12px] text-snow focus:border-glow-cyan/50 focus:outline-none disabled:opacity-50"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>

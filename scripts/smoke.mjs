@@ -46,6 +46,7 @@ class Client {
   get(p) { return this.req("GET", p); }
   post(p, b) { return this.req("POST", p, b); }
   patch(p, b) { return this.req("PATCH", p, b); }
+  del(p) { return this.req("DELETE", p); }
   async postRaw(p, text, contentType) {
     const headers = { "Content-Type": contentType };
     if (this.cookies.size) headers.Cookie = this.cookieHeader();
@@ -95,6 +96,20 @@ async function main() {
   // me
   r = await analyst.get("/api/auth/me");
   check("auth/me", r.status === 200 && r.json?.user?.username === "analyst");
+
+  // --- cleanup bookkeeping: capture the pre-run state so the end of the
+  // suite can prove a smoke run leaves the instance exactly as it found it ---
+  const created = { scenarios: [], incidents: [], notes: [], actions: [], users: [], assets: [], toggledAction: null };
+  const baselineTopo = (await analyst.get("/api/network/topology")).json;
+  const baseline = {
+    scenarios: (await viewer.get("/api/sandbox/scenarios")).json?.items?.length ?? 0,
+    incidents: (await admin.get("/api/incidents?limit=200")).json?.total ?? 0,
+    users: (await admin.get("/api/users")).json?.users?.length ?? 0,
+    runs: ((await admin.get("/api/ingest/runs")).json?.items ?? []).map((x) => x.id),
+    nodeIds: (baselineTopo?.nodes ?? []).map((n) => n.id).slice().sort((a, b) => a - b),
+    linkCount: (baselineTopo?.links ?? []).length,
+    quarantined: (baselineTopo?.nodes ?? []).filter((n) => n.quarantined).length,
+  };
 
   // dashboard
   r = await analyst.get("/api/dashboard/summary");
@@ -158,6 +173,7 @@ async function main() {
   r = await analyst.get("/api/vulns?limit=1");
   const vulnId = r.json.items[0].id;
   r = await analyst.get(`/api/vulns/${vulnId}`);
+  const vulnOriginalStatus = r.json?.status;
   check("vuln detail with assets", r.status === 200 && Array.isArray(r.json?.affected_assets));
 
   // RBAC on vuln patch
@@ -187,11 +203,13 @@ async function main() {
   check("incident evidence present", Array.isArray(r.json?.evidence));
   check("incident actions present", Array.isArray(r.json?.actions));
   check("incident assets present", r.json?.assets?.length > 0);
+  const incOriginalStatus = r.json?.status;
 
   r = await viewer.post(`/api/incidents/${incId}/notes`, { body: "viewer note" });
   check("viewer note -> 403", r.status === 403);
   r = await analyst.post(`/api/incidents/${incId}/notes`, { body: "Smoke test note: verified beacon isolation." });
   check("analyst note -> 201", r.status === 201);
+  created.notes.push({ incident: incId, id: r.json?.id });
   check("note returns real id", typeof r.json?.id === "number" && r.json.id > 0, JSON.stringify(r.json?.id));
   r = await analyst.post(`/api/incidents/${incId}/notes`, { body: "" });
   check("empty note -> 400", r.status === 400);
@@ -205,11 +223,13 @@ async function main() {
   // actions toggle
   if (r.json.actions.length > 0) {
     const a = r.json.actions[0];
+    created.toggledAction = { incident: incId, id: a.id, done: a.done };
     r = await analyst.patch(`/api/incidents/${incId}/actions/${a.id}`, { done: !a.done });
     check("action toggle -> 200", r.status === 200 && r.json?.done === !a.done);
   }
   r = await analyst.post(`/api/incidents/${incId}/actions`, { description: "Smoke test remediation step" });
   check("action create -> 201 with id", r.status === 201 && r.json?.id > 0, JSON.stringify(r.json?.id));
+  created.actions.push({ incident: incId, id: r.json?.id });
 
   // pagination
   r = await analyst.get("/api/vulns?limit=5&offset=0");
@@ -233,6 +253,7 @@ async function main() {
   const newUser = `smoke.${Date.now().toString(36)}`;
   r = await admin.post("/api/users", { username: newUser, display_name: "Smoke Tester", password: "smoke-password-1", role: "viewer" });
   check("admin create user -> 201", r.status === 201, JSON.stringify(r.json));
+  created.users.push(r.json?.id);
   r = await admin.post("/api/users", { username: newUser, display_name: "Dup", password: "smoke-password-1", role: "viewer" });
   check("duplicate user -> 409", r.status === 409);
 
@@ -252,6 +273,7 @@ async function main() {
 
   r = await admin.postRaw("/api/ingest/scan?source=smoke-fixture", fixture, "application/xml");
   check("ingest xml accepted", r.status === 201 && r.json?.run?.status === "ok", JSON.stringify(r.json));
+  for (const a of r.json?.new_assets ?? []) created.assets.push(a.id);
   check(
     "ingest saw 3 fixture hosts",
     r.json?.run?.hosts_total === 3 && (r.json?.run?.hosts_new ?? 0) + (r.json?.run?.hosts_updated ?? 0) === 3,
@@ -306,6 +328,7 @@ async function main() {
     ],
   });
   check("json ingest accepted", r.status === 201 && r.json?.run?.status === "ok" && r.json?.run?.hosts_total === 1);
+  for (const a of r.json?.new_assets ?? []) created.assets.push(a.id);
 
   r = await admin.get("/api/ingest/runs");
   check("ingest runs listed", r.status === 200 && (r.json?.items?.length ?? 0) >= 4);
@@ -350,6 +373,7 @@ async function main() {
   });
   check("analyst creates scenario -> 201", r.status === 201 && r.json?.id > 0);
   const scenId = r.json?.id;
+  created.scenarios.push(scenId);
 
   r = await analyst.post("/api/sandbox/run", { interventions: { quarantine: [seedNode.id] }, hours: 72 });
   const run1 = r.json;
@@ -378,6 +402,7 @@ async function main() {
   r = await analyst.post(`/api/sandbox/scenarios/${scenId}/commit`);
   check("analyst commits scenario -> 201", r.status === 201 && r.json?.incident_id > 0);
   const incidentId = r.json?.incident_id;
+  created.incidents.push(incidentId);
   r = await analyst.post(`/api/sandbox/scenarios/${scenId}/commit`);
   check("second commit -> 409", r.status === 409);
 
@@ -394,8 +419,133 @@ async function main() {
 
   r = await analyst.post("/api/sandbox/scenarios", { name: "viewer commit attempt", interventions: {} });
   const scen2 = r.json?.id;
+  created.scenarios.push(scen2);
   r = await viewer.post(`/api/sandbox/scenarios/${scen2}/commit`);
   check("viewer cannot commit -> 403", r.status === 403);
+
+  // horizon prefix invariance over HTTP: the 24h run is the first 25 points
+  check(
+    "forecast prefix invariance over HTTP",
+    JSON.stringify(fc24.json?.steps ?? []) === JSON.stringify((fc?.steps ?? []).slice(0, 25)),
+  );
+
+  // concurrent edits: two analysts PATCH one scenario, then race the commits
+  r = await analyst.post("/api/sandbox/scenarios", { name: "concurrent edit", interventions: {} });
+  check("concurrency scenario created", r.status === 201);
+  const concId = r.json?.id;
+  created.scenarios.push(concId);
+  // Live topology, not the baseline: earlier commits in this run already
+  // changed which nodes are quarantined.
+  const liveTopo = (await analyst.get("/api/network/topology")).json;
+  const concTarget = (liveTopo?.nodes ?? [])[0]?.id;
+  const [pa, pb] = await Promise.all([
+    analyst.patch(`/api/sandbox/scenarios/${concId}`, { interventions: { quarantine: [concTarget], sever: [], patch: [] } }),
+    analyst.patch(`/api/sandbox/scenarios/${concId}`, { interventions: { quarantine: [concTarget + 1], sever: [], patch: [] } }),
+  ]);
+  check("concurrent patches both 200", pa.status === 200 && pb.status === 200);
+  const concState = (await analyst.get("/api/sandbox/scenarios")).json?.items?.find((x) => x.id === concId);
+  check(
+    "concurrent edits resolve to a single winner",
+    (concState?.interventions?.quarantine ?? []).length === 1 &&
+      [concTarget, concTarget + 1].includes(concState?.interventions?.quarantine?.[0]),
+  );
+  const [c1, c2] = await Promise.all([
+    analyst.post(`/api/sandbox/scenarios/${concId}/commit`),
+    analyst.post(`/api/sandbox/scenarios/${concId}/commit`),
+  ]);
+  const commitStatuses = [c1.status, c2.status].sort();
+  check("commit race yields one 201 and one 409", commitStatuses[0] === 201 && commitStatuses[1] === 409, commitStatuses.join(","));
+  const concIncident = c1.status === 201 ? c1.json?.incident_id : c2.json?.incident_id;
+  created.incidents.push(concIncident);
+  const concInc = await analyst.get(`/api/incidents/${concIncident}`);
+  const quarantineActions = (concInc.json?.actions ?? []).filter((a) => a.description.startsWith("Quarantine host"));
+  check("committed plan records exactly the winning edit", quarantineActions.length === 1);
+
+  // destructive commit reversibility: sever + quarantine + patch, then revert
+  const openVulnList = (await analyst.get("/api/vulns?status=open&limit=50")).json?.items ?? [];
+  const patchTarget = openVulnList.find((v) => v.patch_available)?.id;
+  // Re-read topology after the concurrency commit: the race may have
+  // quarantined exactly the node the drill is about to pick.
+  const topoPreRevert = (await analyst.get("/api/network/topology")).json;
+  const severTarget = (topoPreRevert?.links ?? [])[0]?.id;
+  const quarantineTarget = (topoPreRevert?.nodes ?? []).find((n) => !n.quarantined)?.id;
+  r = await analyst.post("/api/sandbox/scenarios", {
+    name: "revert drill",
+    interventions: { quarantine: [quarantineTarget], sever: [severTarget], patch: [patchTarget] },
+  });
+  check("revert drill scenario created", r.status === 201);
+  const revertId = r.json?.id;
+  const vulnBefore = (await analyst.get(`/api/vulns/${patchTarget}`)).json?.status;
+  r = await analyst.post(`/api/sandbox/scenarios/${revertId}/commit`);
+  check("revert drill committed", r.status === 201);
+  created.incidents.push(r.json?.incident_id);
+  const topoMid = (await analyst.get("/api/network/topology")).json;
+  check("commit removed the live link", !(topoMid?.links ?? []).some((l) => l.id === severTarget));
+  check("commit quarantined the live asset", (topoMid?.nodes ?? []).find((n) => n.id === quarantineTarget)?.quarantined === true);
+  check("commit patched the live vuln", (await analyst.get(`/api/vulns/${patchTarget}`)).json?.status === "patched");
+  r = await analyst.post(`/api/sandbox/scenarios/${revertId}/revert`);
+  check("revert restores live state", r.status === 200 && r.json?.status === "reverted");
+  const topoReverted = (await analyst.get("/api/network/topology")).json;
+  check("revert brought the link back", (topoReverted?.links ?? []).some((l) => l.id === severTarget));
+  check("revert cleared the quarantine", (topoReverted?.nodes ?? []).find((n) => n.id === quarantineTarget)?.quarantined === false);
+  check("revert reopened the vuln", (await analyst.get(`/api/vulns/${patchTarget}`)).json?.status === vulnBefore);
+  r = await analyst.post(`/api/sandbox/scenarios/${revertId}/revert`);
+  check("second revert -> 409", r.status === 409);
+  r = await analyst.del(`/api/sandbox/scenarios/${revertId}`);
+  check("reverted scenario deletable", r.status === 204);
+  created.scenarios = created.scenarios.filter((id) => id !== revertId);
+
+  // --- cleanup: leave the instance exactly as the baseline captured it ---
+  for (const id of created.scenarios) {
+    const row = (await analyst.get("/api/sandbox/scenarios")).json?.items?.find((x) => x.id === id);
+    if (row?.status === "committed") await analyst.post(`/api/sandbox/scenarios/${id}/revert`);
+    await analyst.del(`/api/sandbox/scenarios/${id}`);
+  }
+  for (const id of created.incidents) await analyst.del(`/api/incidents/${id}`);
+  for (const n of created.notes) await analyst.del(`/api/incidents/${n.incident}/timeline/${n.id}`);
+  for (const a of created.actions) await analyst.del(`/api/incidents/${a.incident}/actions/${a.id}`);
+  if (created.toggledAction) {
+    await analyst.patch(`/api/incidents/${created.toggledAction.incident}/actions/${created.toggledAction.id}`, {
+      done: created.toggledAction.done,
+    });
+  }
+  await analyst.patch(`/api/incidents/${incId}`, { status: incOriginalStatus });
+  await analyst.patch(`/api/vulns/${vulnId}`, { status: vulnOriginalStatus });
+  for (const id of created.users) await admin.del(`/api/users/${id}`);
+  for (const id of created.assets) await admin.del(`/api/network/assets/${id}`);
+  for (const run of (await admin.get("/api/ingest/runs")).json?.items ?? []) {
+    if (!baseline.runs.includes(run.id)) await admin.del(`/api/ingest/runs/${run.id}`);
+  }
+
+  // residue proof: the instance matches the pre-run baseline
+  check(
+    "cleanup: scenarios back to baseline",
+    ((await viewer.get("/api/sandbox/scenarios")).json?.items?.length ?? 0) === baseline.scenarios,
+  );
+  check(
+    "cleanup: incidents back to baseline",
+    ((await admin.get("/api/incidents?limit=200")).json?.total ?? 0) === baseline.incidents,
+  );
+  check("cleanup: users back to baseline", ((await admin.get("/api/users")).json?.users?.length ?? 0) === baseline.users);
+  const endTopo = (await analyst.get("/api/network/topology")).json;
+  check(
+    "cleanup: node ids back to baseline",
+    JSON.stringify((endTopo?.nodes ?? []).map((n) => n.id).slice().sort((a, b) => a - b)) === JSON.stringify(baseline.nodeIds),
+  );
+  check("cleanup: link count back to baseline", (endTopo?.links ?? []).length === baseline.linkCount);
+  check(
+    "cleanup: no quarantined assets left",
+    (endTopo?.nodes ?? []).filter((n) => n.quarantined).length === baseline.quarantined,
+  );
+  check(
+    "cleanup: ingest runs back to baseline",
+    ((await admin.get("/api/ingest/runs")).json?.items ?? []).every((run) => baseline.runs.includes(run.id)),
+  );
+  check(
+    "cleanup: incident status restored",
+    (await analyst.get(`/api/incidents/${incId}`)).json?.status === incOriginalStatus,
+  );
+  check("cleanup: vuln status restored", (await analyst.get(`/api/vulns/${vulnId}`)).json?.status === vulnOriginalStatus);
 
   // logout
   r = await analyst.post("/api/auth/logout");

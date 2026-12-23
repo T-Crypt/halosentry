@@ -177,6 +177,8 @@ and blast radius.
 | POST | `/sandbox/run` | any | `{interventions?, scenario_id?, hours?}`; baseline and scenario trajectories plus deltas |
 | GET | `/sandbox/recommendations?budget=&k=` | any | Highest-leverage interventions under a capacity budget |
 | POST | `/sandbox/scenarios/:id/commit` | analyst+ | Applies interventions to live rows and opens an IR incident; 409 if stale or already committed |
+| POST | `/sandbox/scenarios/:id/revert` | analyst+ | Undoes a commit from the snapshot stored at commit time; 409 unless the scenario is committed |
+| DELETE | `/sandbox/scenarios/:id` | analyst+ | Active and reverted scenarios; committed ones are kept for the record |
 
 Interventions are `{quarantine: [assetId], sever: [linkId], patch: [vulnId]}`. Quarantine sets
 `assets.quarantined`, which suppresses link transmission to 15%. Sever deletes the
@@ -197,6 +199,25 @@ Commit is the only sandbox write. It runs in one transaction: apply the interven
 incident with its timeline entry and one action per intervention, link the acted-on hosts through
 `incident_assets`, mark the scenario committed. Stale ids (asset gone, link deleted, CVE already
 patched) fail the whole commit with 409 and roll back.
+
+Every commit stores a `revert_json` snapshot: the exact pre-commit row states (severed link rows
+with their original ids, asset ids it quarantined, vulnerability ids with their previous status).
+`POST /:id/revert` replays that snapshot in one transaction and marks the scenario `reverted`, so a
+committed sever is undoable without guessing. A reverted scenario can then be deleted; a committed
+one cannot.
+
+## Cleanup endpoints
+
+Used by the smoke suite to delete what it created, and by analysts retiring records:
+
+| Method | Path | Roles | Notes |
+| --- | --- | --- | --- |
+| DELETE | `/incidents/:id` | analyst+ | Cascade removes timeline, evidence, actions and asset links |
+| DELETE | `/incidents/:id/actions/:actionId` | analyst+ | Leaves a system timeline entry |
+| DELETE | `/incidents/:id/timeline/:entryId` | analyst+ | Removes a note or system entry |
+| DELETE | `/users/:id` | admin | Sessions cascade; audit keeps the deletion |
+| DELETE | `/network/assets/:id` | analyst+ | Clears junctions, links and incident links, nulls event references |
+| DELETE | `/ingest/runs/:id` | admin | Removes the run row; hosts stay and delete through their own route |
 
 ## Examples
 

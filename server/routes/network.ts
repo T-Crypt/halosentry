@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { getDb, jsonArr, qAll, qGet } from "../db.js";
 import { ah, AppError } from "../errors.js";
+import { requireRole } from "../auth.js";
+import { audit } from "../audit.js";
 import { vId } from "../validate.js";
 import type { Asset, SurfacePayload, SurfaceService, TopologyNode, Vulnerability } from "@shared/types";
 
@@ -203,5 +205,38 @@ networkRouter.get(
       vpn_endpoints: qGet<{ n: number }>(db, "SELECT COUNT(*) AS n FROM assets WHERE kind = 'vpn'")!.n,
     };
     res.json(payload);
+  }),
+);
+// Asset delete for test cleanup and for analysts retiring a host record.
+// Child rows are removed first because the schema does not cascade from
+// assets to every reference (security_events keeps its history by nulling).
+networkRouter.delete(
+  "/assets/:id(\\d+)",
+  requireRole("admin", "analyst"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const existing = qGet<{ id: number; hostname: string }>(db, "SELECT id, hostname FROM assets WHERE id = ?", id);
+    if (!existing) throw new AppError(404, "Asset not found", "not_found");
+    db.exec("BEGIN");
+    try {
+      db.prepare("DELETE FROM asset_vulnerabilities WHERE asset_id = ?").run(id);
+      db.prepare("DELETE FROM network_links WHERE source = ? OR target = ?").run(id, id);
+      db.prepare("DELETE FROM incident_assets WHERE asset_id = ?").run(id);
+      db.prepare("UPDATE security_events SET dest_asset_id = NULL WHERE dest_asset_id = ?").run(id);
+      db.prepare("DELETE FROM assets WHERE id = ?").run(id);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
+    audit(db, {
+      actor: req.user!.username,
+      action: "asset_delete",
+      entityType: "asset",
+      entityId: id,
+      detail: existing.hostname,
+    });
+    res.status(204).end();
   }),
 );

@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { getDb, qAll, qGet } from "../db.js";
-import { ah } from "../errors.js";
+import { ah, AppError } from "../errors.js";
+import { audit } from "../audit.js";
 import { requireRole } from "../auth.js";
 import { applyIngest, parseScanBody, type IngestPayload } from "../ingest.js";
-import { vStr } from "../validate.js";
+import { vId, vStr } from "../validate.js";
 import type { IngestRun } from "@shared/types";
 
 export const ingestRouter = Router();
@@ -90,5 +91,26 @@ ingestRouter.post(
       new_cves: result.newCves,
       posture_after: result.postureAfter,
     });
+  }),
+);
+// Run delete for test cleanup: removes the run row only. The hosts and CVEs
+// the run touched stay and are cleaned up through their own delete routes.
+ingestRouter.delete(
+  "/runs/:id(\\d+)",
+  requireRole("admin"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const existing = qGet<{ id: number; source: string }>(db, "SELECT id, source FROM ingest_runs WHERE id = ?", id);
+    if (!existing) throw new AppError(404, "Ingest run not found", "not_found");
+    db.prepare("DELETE FROM ingest_runs WHERE id = ?").run(id);
+    audit(db, {
+      actor: req.user!.username,
+      action: "ingest_run_delete",
+      entityType: "ingest_run",
+      entityId: id,
+      detail: existing.source,
+    });
+    res.status(204).end();
   }),
 );

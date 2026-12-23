@@ -144,7 +144,9 @@ unmitigated baseline. Two charts show baseline against scenario; readouts carry 
 deltas. A recommendation engine ranks the highest-leverage interventions under a responder
 capacity budget, and "Add top k" drops them into the scenario. Committing is the only write: it
 applies the interventions to live state and opens an incident response plan with one action per
-intervention. Viewers can run scenarios; only analysts and admins write.
+intervention. Every commit stores a snapshot, so `POST /api/sandbox/scenarios/:id/revert` puts live
+state back exactly if the plan turns out wrong. Viewers can run scenarios; only analysts and
+admins write.
 
 ```bash
 curl -b jar.txt 'localhost:8090/api/sandbox/recommendations?budget=3&k=3'
@@ -162,8 +164,8 @@ Demo accounts. The login page has buttons that fill them in.
 
 ```bash
 npm run typecheck   # tsc across client, server and tests
-npm run test:unit   # 52 unit tests: posture, validators, force layout, scan parsing, contagion invariants, sandbox
-npm test            # 107-check API smoke test against a running server
+npm run test:unit   # 59 unit tests: posture, validators, force layout, scan parsing, contagion and adversarial invariants
+npm test            # 133-check API smoke test against a running server; cleans up after itself
 node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 

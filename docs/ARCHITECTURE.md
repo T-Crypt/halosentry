@@ -127,11 +127,22 @@ transaction applies quarantine/sever/patch, opens the incident with a timeline e
 action per intervention, links the acted-on hosts through `incident_assets`, and marks the
 scenario committed. Nothing else in the app reads `sandbox_scenarios`.
 
-Recommendations are a sequential greedy over leverage (drop in expected compromised assets at
-T+72h), re-evaluated after each pick, because two interventions can cover the same path. The
-budget is uniform cost in responder-capacity units; only CVEs with a vendor patch are
-patch candidates. Greedy rather than exact knapsack: deterministic, explainable, and good enough
-for a console-sized candidate set.
+Every commit also stores a `revert_json` snapshot of the exact rows it changes: severed link rows
+with their original ids, the assets it quarantined, the vulnerabilities it patched with their
+previous status. `POST /:id/revert` replays that snapshot in one transaction and marks the scenario
+`reverted`, so the destructive part of a commit (sever) is undoable without re-adding rows by hand.
+A reverted scenario is deletable; a committed one is kept for the record.
+
+Recommendations are a sequential greedy over leverage, re-evaluated after each pick, because two
+interventions can cover the same path. Leverage is the drop in expected compromised assets at the
+horizon plus half a weight times the average assets kept uncompromised across the horizon (the area
+between baseline and scenario curves). The delay term is what keeps the optimizer honest when no
+single intervention prevents eventual saturation: every candidate ties at zero end-of-horizon delta
+and the one buying the most hours of warning still ranks first. The weight is low enough that a
+real end-of-horizon drop always outranks delay noise. The budget is uniform cost in
+responder-capacity units; only CVEs with a vendor patch are patch candidates. Greedy rather than
+exact knapsack: deterministic, explainable, and good enough for a console-sized candidate set.
+`tests/adversarial.test.ts` checks the first pick against brute force on both fixture shapes.
 
 Reconciliation is a contract, not a coincidence: hour 0 of every projection is the live posture
 score by construction (`server/forecast.ts` special-cases hour 0), the live baseline uses the
@@ -199,6 +210,7 @@ State handling notes:
    explainability: every rate, seed weight and link weight is a constant in `server/forecast.ts`.
    Projections are relative risk ranking over a fixed horizon, not calibrated probabilities; a
    version that learned coefficients would need observed outbreak data the schema does not keep.
-9. **Sandbox severing is destructive on commit.** A committed sever deletes the `network_links`
-   row with no undo; the audit log records it but restoring the link means re-adding it. Quarantine
-   and patch are reversible by hand (clear the flag, reopen the vulnerability).
+9. **Revert restores rows, not incidents.** A reverted commit puts live rows back exactly, but the
+   incident it opened stays open for an analyst to resolve; the timeline records the revert. A
+   committed sever is undoable only while the original link id is free: a link recreated under a
+   recycled id would be overwritten by the snapshot replay.
