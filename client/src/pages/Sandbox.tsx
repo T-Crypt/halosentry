@@ -51,6 +51,13 @@ export function Sandbox() {
   const active: SandboxScenario | null =
     (scenarios.data?.items ?? []).find((s) => s.id === activeId) ?? null;
 
+  // The row of the scenario being edited shows the draft in hand: unsaved
+  // additions are the working set the analyst is looking at.
+  const shownCount = (s: SandboxScenario) => {
+    const src = s.id === activeId && active ? draft : s.interventions;
+    return src.quarantine.length + src.sever.length + src.patch.length;
+  };
+
   const dirty = useMemo(() => {
     if (!active) return draft.quarantine.length + draft.sever.length + draft.patch.length > 0;
     const a = active.interventions;
@@ -284,7 +291,7 @@ export function Sandbox() {
                       </span>
                     ) : (
                       <span className="shrink-0 text-[10px] text-faint">
-                        {s.interventions.quarantine.length + s.interventions.sever.length + s.interventions.patch.length} interventions
+                        {shownCount(s)} interventions
                       </span>
                     )}
                   </button>

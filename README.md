@@ -11,7 +11,8 @@ predictive contagion model and a counterfactual sandbox. Every
 number on screen comes from the database through the API. Seeded data is synthetic and labeled.
 
 The entire application was built by Qwen4-35B-A3B Q6_K. One local model, one RTX 4090, no frontier
-model touched a file here. This repo is a research record of one working session of local inference.
+model touched a file here. [Halocline](https://github.com/T-Crypt/halocline) serves the model on
+that machine. This repo is a research record of one working session of local inference.
 
 ## Research notes
 
@@ -71,13 +72,34 @@ Written from the build log, before hindsight smoothed anything out.
 
 ## Screens
 
+Live captures from the seeded demo at 1440x900. The numbers move with the database: reseed and
+every shot changes.
+
+Dashboard: posture gauge, 30-day trend, score contributions and the projected contagion panel.
+
 ![Dashboard](docs/screens/dashboard.png)
+
+Network topology with the horizon scrubber at T+0. Node fill and rings show projected compromise
+likelihood; a ring marks 50% and above.
 
 ![Network topology](docs/screens/network.png)
 
+Threat intel with a campaign open: MITRE technique chips, 30-day activity and related incidents.
+
 ![Threat intelligence](docs/screens/threats.png)
 
+Vulnerability inventory with the detail drawer: remediation, affected assets and per-host risk.
+
+![Vulnerabilities](docs/screens/vulnerabilities.png)
+
+Incident detail: investigation timeline, evidence records, workflow state and remediation actions.
+
 ![Incident detail](docs/screens/incidents.png)
+
+Sandbox with three quarantine picks dropped in: baseline against scenario curves, end-of-horizon
+deltas and the ranked recommendation list.
+
+![Counterfactual sandbox](docs/screens/sandbox.png)
 
 ## Run it
 
@@ -185,4 +207,5 @@ node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-c
 Prose in this repo follows the stop-slop skill: active voice, specific claims, no filler.
 
 The entire application, including the documentation and the test suite, was built by
-Qwen4-35B-A3B Q6_K running locally on an RTX 4090. No frontier model touched this software.
+Qwen4-35B-A3B Q6_K running locally on an RTX 4090. [Halocline](https://github.com/T-Crypt/halocline)
+serves the model on that machine. No frontier model touched this software.
