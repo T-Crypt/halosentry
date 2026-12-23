@@ -1,4 +1,5 @@
 // HALOSENTRY API smoke test. Run against a live server: node scripts/smoke.mjs [baseUrl]
+import { readFileSync } from "node:fs";
 const BASE = process.argv[2] ?? "http://127.0.0.1:8090";
 
 let pass = 0;
@@ -45,6 +46,23 @@ class Client {
   get(p) { return this.req("GET", p); }
   post(p, b) { return this.req("POST", p, b); }
   patch(p, b) { return this.req("PATCH", p, b); }
+  async postRaw(p, text, contentType) {
+    const headers = { "Content-Type": contentType };
+    if (this.cookies.size) headers.Cookie = this.cookieHeader();
+    const res = await fetch(BASE + p, { method: "POST", headers, body: text });
+    for (const sc of res.headers.getSetCookie?.() ?? []) {
+      const [pair] = sc.split(";");
+      const idx = pair.indexOf("=");
+      this.cookies.set(pair.slice(0, idx), pair.slice(idx + 1));
+    }
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {
+      /* non-JSON error body */
+    }
+    return { status: res.status, json };
+  }
 }
 
 async function main() {
@@ -218,6 +236,70 @@ async function main() {
   check("audit records vuln status change", auditActions.has("vuln_status"));
   check("audit records user creation", auditActions.has("user_create"));
   check("audit records login", auditActions.has("login"));
+
+  // --- scan ingestion ---
+  const fixture = readFileSync(new URL("../tests/fixtures/scan-sample.xml", import.meta.url), "utf8");
+  const incidentsBefore = (await admin.get("/api/incidents")).json?.total;
+
+  r = await admin.postRaw("/api/ingest/scan?source=smoke-fixture", fixture, "application/xml");
+  check("ingest xml accepted", r.status === 201 && r.json?.run?.status === "ok", JSON.stringify(r.json));
+  check(
+    "ingest saw 3 fixture hosts",
+    r.json?.run?.hosts_total === 3 && (r.json?.run?.hosts_new ?? 0) + (r.json?.run?.hosts_updated ?? 0) === 3,
+  );
+  check("ingest saw fixture CVEs", (r.json?.run?.cves_seen ?? 0) >= 2);
+
+  const topo2 = await admin.get("/api/network/topology");
+  const nodes2 = topo2.json?.nodes ?? [];
+  const fin = nodes2.find((n) => n.hostname === "fin-srv-90");
+  const gw = nodes2.find((n) => n.ip === "10.20.30.1");
+  check("imported host visible in topology", Boolean(fin));
+  check("traceroute hop became an asset", Boolean(gw));
+  check(
+    "imported link present",
+    Boolean(
+      fin &&
+        gw &&
+        (topo2.json?.links ?? []).some(
+          (l) => (l.source === fin.id && l.target === gw.id) || (l.source === gw.id && l.target === fin.id),
+        ),
+    ),
+  );
+
+  r = await admin.get("/api/vulns?q=CVE-2026-0001");
+  check("imported CVE listed", r.status === 200 && r.json?.items?.some((v) => v.cve === "CVE-2026-0001") === true);
+
+  const incidentsAfter = (await admin.get("/api/incidents")).json?.total;
+  check("incident history preserved across ingest", incidentsBefore === incidentsAfter && incidentsBefore > 0);
+
+  r = await admin.postRaw("/api/ingest/scan", fixture, "application/xml");
+  check(
+    "re-ingest updates, never duplicates hosts",
+    r.status === 201 && (r.json?.run?.hosts_new ?? 1) === 0 && (r.json?.run?.hosts_updated ?? 0) === 3,
+  );
+
+  r = await viewer.postRaw("/api/ingest/scan", fixture, "application/xml");
+  check("viewer ingest -> 403", r.status === 403);
+
+  r = await admin.postRaw("/api/ingest/scan", "<html><body>nope</body></html>", "application/xml");
+  check("bad xml -> 400", r.status === 400);
+
+  r = await admin.post("/api/ingest/scan", {
+    source: "smoke-json",
+    hosts: [
+      {
+        ip: "10.20.30.60",
+        hostname: "api-gw-99",
+        os: "Linux",
+        services: [{ port: 443, name: "https" }],
+        links: [{ target_ip: "10.20.30.1", kind: "wired", suspicious: true }],
+      },
+    ],
+  });
+  check("json ingest accepted", r.status === 201 && r.json?.run?.status === "ok" && r.json?.run?.hosts_total === 1);
+
+  r = await admin.get("/api/ingest/runs");
+  check("ingest runs listed", r.status === 200 && (r.json?.items?.length ?? 0) >= 4);
 
   // logout
   r = await analyst.post("/api/auth/logout");

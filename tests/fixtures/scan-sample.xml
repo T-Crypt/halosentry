@@ -1,0 +1,58 @@
+<?xml version="1.0"?>
+<!-- Hand-written Nmap-style sample for the HaloSentry ingest tests and smoke run. -->
+<nmaprun scanner="nmap" args="nmap -sV -oX scan-sample.xml 10.20.30.40-42" version="7.95">
+  <host starttime="1734960000">
+    <status state="up" reason="syn-ack"/>
+    <address addr="10.20.30.40" addrtype="ipv4"/>
+    <address addr="02:aa:bb:cc:dd:01" addrtype="mac"/>
+    <hostnames>
+      <name name="fin-srv-90" type="user"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack"/>
+        <service name="ssh" product="OpenSSH" version="9.6" extrainfo="protocol 2.0"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack"/>
+        <service name="https" product="nginx" version="1.25.3"/>
+        <script id="vulners">
+          <table>
+            <elem key="id">CVE-2026-0001</elem>
+            <elem key="title">nginx request smuggling example</elem>
+            <elem key="cvss">9.8</elem>
+          </table>
+          <table>
+            <elem key="id">CVE-2026-0002</elem>
+            <elem key="title">nginx info leak example</elem>
+            <elem key="cvss">5.3</elem>
+          </table>
+        </script>
+      </port>
+      <port protocol="tcp" portid="3306">
+        <state state="closed" reason="reset"/>
+        <service name="mysql" product="MySQL"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Linux 5.x" accuracy="95"/>
+    </os>
+    <trace>
+      <hops>
+        <hop ip="10.20.30.1" id="0" ttl="64"/>
+        <hop ip="10.20.0.1" id="1" ttl="63"/>
+      </hops>
+    </trace>
+  </host>
+  <host starttime="1734960001">
+    <status state="down" reason="no-response"/>
+    <address addr="10.20.30.41" addrtype="ipv4"/>
+    <hostnames>
+      <name name="printer-lobby-91" type="user"/>
+    </hostnames>
+  </host>
+  <host starttime="1734960002">
+    <status state="up" reason="response"/>
+    <address addr="10.20.30.42" addrtype="ipv4"/>
+  </host>
+</nmaprun>

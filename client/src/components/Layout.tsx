@@ -10,6 +10,7 @@ const NAV = [
   { to: "/threats", label: "Threat Intel", icon: IconRadar },
   { to: "/vulnerabilities", label: "Vulnerabilities", icon: IconBug },
   { to: "/incidents", label: "Incidents", icon: IconFlag },
+  { to: "/ingest", label: "Ingest", icon: IconImport },
 ];
 
 const TITLES: Record<string, { title: string; subtitle: string }> = {
@@ -18,6 +19,7 @@ const TITLES: Record<string, { title: string; subtitle: string }> = {
   "/threats": { title: "Threat Intelligence", subtitle: "Actors, campaigns, MITRE techniques and IOCs" },
   "/vulnerabilities": { title: "Vulnerability Management", subtitle: "CVE inventory with risk prioritization" },
   "/incidents": { title: "Incident Center", subtitle: "Investigation workflow, evidence and remediation" },
+  "/ingest": { title: "Scan Ingestion", subtitle: "Import real host, service and vulnerability findings" },
 };
 
 export function Layout() {
@@ -218,6 +220,16 @@ function IconFlag({ active }: { active: boolean }) {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={navCls(active)}>
       <path d="M4 21V4" />
       <path d="M4 5c3-2 6 2 9 0s5-1 7 0v9c-2-1-4-2-7 0s-6-2-9 0" />
+    </svg>
+  );
+}
+
+function IconImport({ active }: { active: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={navCls(active)}>
+      <path d="M12 3v10" />
+      <path d="m8 9 4 4 4-4" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
     </svg>
   );
 }

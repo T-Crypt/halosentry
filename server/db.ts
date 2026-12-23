@@ -14,6 +14,7 @@ export function initDb(): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(fs.readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  migrate(db);
   const { n } = qGet<{ n: number }>(db, "SELECT COUNT(*) AS n FROM users") ?? { n: 0 };
   if (n === 0) {
     console.log("[halosentry] empty database, seeding synthetic data...");
@@ -26,6 +27,14 @@ export function initDb(): DatabaseSync {
 export function getDb(): DatabaseSync {
   if (!db) throw new Error("database not initialized");
   return db;
+}
+
+/** Additive migrations for databases created before a column or table existed. */
+function migrate(db: DatabaseSync): void {
+  const assetCols = qAll<{ name: string }>(db, "PRAGMA table_info(assets)").map((c) => c.name);
+  if (!assetCols.includes("source")) {
+    db.exec("ALTER TABLE assets ADD COLUMN source TEXT NOT NULL DEFAULT 'seed'");
+  }
 }
 
 /** Parse a JSON column defensively; bad JSON degrades to an empty array. */

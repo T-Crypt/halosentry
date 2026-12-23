@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS assets (
   patch_level TEXT NOT NULL,
   internet_facing INTEGER NOT NULL DEFAULT 0,
   exposed_services TEXT NOT NULL DEFAULT '[]', -- JSON array of {port,proto,service}
-  last_seen TEXT NOT NULL
+  last_seen TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'seed' -- 'seed' for synthetic data, 'scan' for imported scans
 );
 
 CREATE TABLE IF NOT EXISTS network_links (
@@ -192,3 +193,23 @@ CREATE TABLE IF NOT EXISTS audit_log (
   after_value TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
+
+-- One row per scan import attempt, successful or not. Counts are populated on
+-- success; a failed parse leaves status 'error' with the message in summary.
+CREATE TABLE IF NOT EXISTS ingest_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT NOT NULL,
+  format TEXT NOT NULL CHECK (format IN ('nmap-xml','json')),
+  source TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  hosts_total INTEGER NOT NULL,
+  hosts_new INTEGER NOT NULL,
+  hosts_updated INTEGER NOT NULL,
+  services_seen INTEGER NOT NULL,
+  cves_seen INTEGER NOT NULL,
+  cves_new INTEGER NOT NULL,
+  links_new INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ok','error')),
+  summary TEXT NOT NULL
+);

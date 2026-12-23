@@ -13,11 +13,14 @@ import { threatsRouter } from "./routes/threats.js";
 import { vulnsRouter } from "./routes/vulns.js";
 import { incidentsRouter } from "./routes/incidents.js";
 import { eventsRouter } from "./routes/events.js";
+import { ingestRouter } from "./routes/ingest.js";
 
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", false);
-app.use(express.json({ limit: "128kb" }));
+app.use(express.json({ limit: "4mb" }));
+// Scan uploads arrive as raw Nmap XML; the JSON parser above ignores that type.
+app.use(express.text({ type: ["application/xml", "text/xml"], limit: "8mb" }));
 
 // Basic security headers. CSP is only enforced when we serve the built client.
 app.use((req, res, next) => {
@@ -44,6 +47,7 @@ api.use("/threats", threatsRouter);
 api.use("/vulns", vulnsRouter);
 api.use("/incidents", incidentsRouter);
 api.use("/events", eventsRouter);
+api.use("/ingest", ingestRouter);
 api.use("/users", requireAuth, requireRoleAdmin, usersRouter);
 api.use("/audit", requireAuth, requireRoleAdmin, auditRouter);
 app.use("/api", api);
