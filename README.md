@@ -165,7 +165,11 @@ Demo accounts. The login page has buttons that fill them in.
 ```bash
 npm run typecheck   # tsc across client, server and tests
 npm run test:unit   # 59 unit tests: posture, validators, force layout, scan parsing, contagion and adversarial invariants
-npm test            # 133-check API smoke test against a running server; cleans up after itself
+npm test            # 134-check API smoke test against a running server; cleans up after itself
+
+bash scripts/verify-release.sh [ref] [port]   # clean-room gate: fresh clone of a ref,
+                                              # npm ci, typecheck, unit, build, from-zero
+                                              # boot and smoke; exits non-zero on any failure
 node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 
