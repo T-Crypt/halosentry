@@ -79,3 +79,26 @@ Fixes made after the first screenshot pass:
 - Multi-browser rendering (Firefox/WebKit available in the Playwright cache but not run).
 - Load/performance under concurrency; single-user flows only.
 - Real ingestion (no collectors exist; data is seeded).
+## Scan ingestion (added 2026-12-23)
+
+Unit coverage, `tests/ingest.test.ts` (12 tests):
+
+- Nmap XML extraction: hosts, IPv4 and MAC addresses, hostnames, OS matches, open ports with
+  closed ports dropped, vulners script tables (CVE id plus CVSS), traceroute hops.
+- Rejection paths: non-scan input, hosts without an IPv4 address.
+- JSON format: accepted shape with links and scored CVEs; bad status, bad version, bad ip and
+  empty host list all rejected.
+- Body routing: raw XML, XML-in-JSON wrapper, JSON strings, neither.
+- Pure helpers: CVSS to severity mapping including the unscored-at-medium rule, asset kind
+  inference, RFC1918 and link-local ranges, risk-score bounds.
+
+Smoke coverage, 13 new checks against a live server:
+
+- XML ingest accepted with per-run counters; three fixture hosts seen.
+- Imported host and traceroute-hop assets visible in topology; imported link present.
+- Imported CVE listed in the vulnerability inventory.
+- Incident history preserved across ingest (incident count unchanged).
+- Re-ingest updates hosts without duplicating them.
+- Viewer ingest 403, malformed XML 400, JSON ingest accepted, run history listed.
+
+Current totals: 29 unit tests, 85 smoke checks, all passing on Node v26.8.2.

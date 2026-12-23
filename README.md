@@ -6,8 +6,8 @@
 
 HaloSentry is a self-contained security command center: a React single-page client over an Express
 API with SQLite persistence. Posture scoring, a live network topology, threat intelligence with
-MITRE ATT&CK mappings, a vulnerability inventory and an incident workflow. Every number on screen
-comes from the database through the API. All data is synthetic and labeled.
+MITRE ATT&CK mappings, a vulnerability inventory, an incident workflow and scan ingestion. Every
+number on screen comes from the database through the API. Seeded data is synthetic and labeled.
 
 The entire application was built by Qwen4-35B-A3B Q6_K. One local model, one RTX 4090, no frontier
 model touched a file here. This repo is a research record of one working session of local inference.
@@ -104,6 +104,20 @@ npm start          # Express serves dist/ and the API on :8090
 Open http://127.0.0.1:8090. The first run creates and seeds the database at
 `server/data/halosentry.db` in WAL mode. Delete that file to reseed.
 
+## Ingest real scans
+
+The seeded dataset is synthetic. Point HaloSentry at a real scan and the assets, topology links,
+CVE exposure and posture score update on the next read. Incident history and analyst triage
+survive every re-import: assets match by IP, then hostname, so ids stay stable.
+
+```bash
+curl -b jar.txt -X POST localhost:8090/api/ingest/scan \
+  -H 'Content-Type: application/xml' --data-binary @scan.xml
+```
+
+The Ingest page accepts a file upload or pasted output. Nmap XML (`nmap -oX`) and a structured
+JSON format are both supported; `docs/API.md` documents the JSON shape and what an import writes.
+
 Demo accounts. The login page has buttons that fill them in.
 
 | Role | Username | Password | Can |
@@ -116,8 +130,8 @@ Demo accounts. The login page has buttons that fill them in.
 
 ```bash
 npm run typecheck   # tsc across client, server and tests
-npm run test:unit   # 17 unit tests: posture formula, validators, force layout
-npm test            # 72-check API smoke test against a running server
+npm run test:unit   # 29 unit tests: posture formula, validators, force layout, scan parsing
+npm test            # 85-check API smoke test against a running server
 node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 

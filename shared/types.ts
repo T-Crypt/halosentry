@@ -313,6 +313,37 @@ export interface IncidentDetail extends IncidentSummary {
   actions: IncidentAction[];
 }
 
+// --- scan ingestion ---
+
+export interface IngestRun {
+  id: number;
+  started_at: string;
+  finished_at: string;
+  format: "nmap-xml" | "json";
+  source: string;
+  actor: string;
+  hosts_total: number;
+  hosts_new: number;
+  hosts_updated: number;
+  services_seen: number;
+  cves_seen: number;
+  cves_new: number;
+  links_new: number;
+  status: "ok" | "error";
+  summary: string;
+}
+
+export interface IngestRunsResponse {
+  items: IngestRun[];
+}
+
+export interface IngestResult {
+  run: IngestRun;
+  new_assets: { id: number; hostname: string; ip: string; kind: AssetKind }[];
+  new_cves: string[];
+  posture_after: number;
+}
+
 // --- auth ---
 
 export interface SessionUser {

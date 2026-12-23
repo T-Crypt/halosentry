@@ -85,6 +85,20 @@ Each term is returned as a "score contribution" so the gauge can explain itself.
 `daily_metrics` table carries a seeded posture series for the trend chart and 7-day deltas; the
 seed walk is calibrated to end near the score the live formula produces, so gauge and trend agree.
 
+### Scan ingestion without dependencies
+
+Real scans arrive as Nmap XML or as structured JSON. Parsing is hand-rolled in
+`server/ingest.ts` so the runtime dependency list stays Express-only: Nmap XML is
+machine-generated and shallow, so a bounded regex pass over `<host>` blocks covers hosts,
+addresses, open ports, OS matches, traceroute hops and vulners-style CVE tables. CVE ids are
+matched anywhere in a scan; CVSS scores come from vulners `<table>` blocks when present, and
+unscored findings park at medium severity for triage.
+
+The apply step is upsert-only and matches assets by IP first, then hostname, so asset ids stay
+stable and `incident_assets`, `asset_vulnerabilities` and incident timelines survive re-imports.
+Schema additions ride `CREATE TABLE IF NOT EXISTS` in `schema.sql`; added columns use a guarded
+`ALTER TABLE` in `server/db.ts`, so an existing database migrates on boot.
+
 ## Frontend structure
 
 ```
@@ -94,7 +108,8 @@ client/src/
   lib/              constants (colors, labels), formatters, force layout, useApi hook
   components/       Layout (sidebar/topbar), ui primitives (Panel, Drawer, toasts, states),
                     charts/, NetworkGraph
-  pages/            Login, Dashboard, Network, Threats, Vulnerabilities, Incidents, IncidentDetail
+  pages/            Login, Dashboard, Network, Threats, Vulnerabilities, Incidents, IncidentDetail,
+                    Ingest
 shared/types.ts     API DTOs imported by both server and client
 ```
 
@@ -127,8 +142,10 @@ State handling notes:
    several replicas needs Redis or equivalent.
 2. **No CSRF token.** Writes are JSON-only with SameSite=Lax cookies, which covers the common
    cases; a form-encoded endpoint would need a token.
-3. **Snapshot data.** The topology and events are what the seed produced; there is no live
-   ingestion pipeline. A production version would stream events over SSE or WebSocket.
+3. **Batch ingestion, not live.** Scan import updates assets, links, CVEs and posture on read,
+   but there is no streaming pipeline; a production version would push events over SSE or
+   WebSocket. Imported link metrics are placeholders (1000 Mbps, 0.4 utilization) until flow
+   data supplies them.
 4. **Single-writer database.** SQLite is the right size for a console, not for multi-node.
 5. **Force layout runs on the main thread.** 50 nodes settle in about 30 ms; a graph an order of
    magnitude larger would need a worker or a WebGL renderer.

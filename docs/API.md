@@ -77,6 +77,68 @@ Conventions:
 | --- | --- | --- |
 | GET | `/events` | Filters: `severity`, `category`; `limit` up to 200 |
 
+## Scan ingestion
+
+| Method | Path | Role | Notes |
+| --- | --- | --- | --- |
+| POST | `/ingest/scan` | analyst+ | Nmap XML (`-oX`) as the request body (`Content-Type: application/xml`) or HaloSentry JSON. Optional `?source=` label. Upsert-only: assets match by IP, then hostname, so incident history survives. Returns run counters, new assets, new CVEs and the posture after the import |
+| GET | `/ingest/runs` | any | Last 50 import runs, newest first, with per-run counters |
+
+Accepted bodies:
+
+- Raw Nmap XML. Hosts, addresses, OS matches, open ports and services, traceroute hops and
+  vulners-style script tables are read. CVE ids are matched anywhere in the scan; CVSS scores
+  come from `<table><elem key="id">…</elem><elem key="cvss">…</elem></table>` blocks when the
+  scanner emitted them.
+- HaloSentry JSON, either as the whole body or wrapped in `{"xml": "…"}` for Nmap XML.
+
+HaloSentry JSON shape, version 1:
+
+```json
+{
+  "version": 1,
+  "scanned_at": "2026-12-23T12:00:00Z",
+  "source": "lab-scan-01",
+  "hosts": [
+    {
+      "ip": "10.0.0.50",
+      "hostname": "fin-srv-01",
+      "os": "Ubuntu 24.04",
+      "status": "up",
+      "services": [
+        {
+          "port": 443,
+          "proto": "tcp",
+          "state": "open",
+          "name": "https",
+          "product": "nginx",
+          "version": "1.25.3",
+          "cves": [{ "cve": "CVE-2026-0001", "cvss": 9.8 }]
+        }
+      ],
+      "links": [{ "target_ip": "10.0.0.1", "kind": "wired", "suspicious": false }]
+    }
+  ]
+}
+```
+
+What an import writes:
+
+- Assets: upserted by IP, then hostname. New hosts get a kind inferred from OS and services;
+  public IPs with open services are flagged internet-facing. Traceroute hops become router
+  assets.
+- Services: open ports replace the asset's `exposed_services` list for that scan.
+- Vulnerabilities: each CVE id becomes a `vulnerabilities` row linked to the host. Scored
+  findings take severity from CVSS; unscored findings park at medium for triage. Existing rows
+  keep the analyst's status and score.
+- Links: JSON links and traceroute hops become `network_links` rows; duplicates in either
+  direction are skipped. Link metrics are placeholders until flow data supplies them.
+- Events and audit: one summary event per run plus one event per new critical or high CVE. Every
+  run lands in `ingest_runs` and `audit_log`, successful or not.
+
+Posture, KPIs and topology recompute from the database on the next read, so the dashboard
+reflects an import immediately.
+
 ## Examples
 
 ```bash
@@ -98,4 +160,8 @@ curl -b jar.txt -X PATCH localhost:8090/api/incidents/3 \
 # viewer gets 403
 curl -b viewer.txt -X PATCH localhost:8090/api/incidents/3 \
   -H 'Content-Type: application/json' -d '{"status":"resolved"}'
+
+# ingest a real scan (analyst)
+curl -b jar.txt -X POST localhost:8090/api/ingest/scan \
+  -H 'Content-Type: application/xml' --data-binary @scan.xml
 ```
