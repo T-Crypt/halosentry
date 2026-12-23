@@ -420,7 +420,7 @@ export function applyIngest(payload: IngestPayload, actor: string, source: strin
       db.prepare("UPDATE assets SET risk_score = ? WHERE id = ?").run(recomputeRisk(db, asset.id, host), asset.id);
 
       // Topology: explicit links from JSON plus traceroute hops from Nmap.
-      for (const link of linkTargetsFor(db, host)) {
+      for (const link of linkTargetsFor(db, host, newAssets)) {
         const dup = qGet<{ n: number }>(
           db,
           "SELECT COUNT(*) AS n FROM network_links WHERE (source = ? AND target = ?) OR (source = ? AND target = ?)",
@@ -618,9 +618,15 @@ function recomputeRisk(db: Db, assetId: number, host: IngestHost): number {
 
 /**
  * Resolve link targets (explicit JSON links plus traceroute hops) to asset ids,
- * creating router assets for hops the scan never reported as hosts.
+ * creating router assets for hops the scan never reported as hosts. Created
+ * placeholders are reported through `newAssets` so callers see every row the
+ * run added, not just the scanned hosts.
  */
-function linkTargetsFor(db: Db, host: IngestHost): { targetId: number; kind: TopologyLink["kind"]; suspicious: boolean }[] {
+function linkTargetsFor(
+  db: Db,
+  host: IngestHost,
+  newAssets: ApplyResult["newAssets"],
+): { targetId: number; kind: TopologyLink["kind"]; suspicious: boolean }[] {
   const wanted: { targetIp: string; kind: TopologyLink["kind"]; suspicious: boolean }[] = [
     ...host.links,
     ...host.hops
@@ -631,18 +637,17 @@ function linkTargetsFor(db: Db, host: IngestHost): { targetId: number; kind: Top
   for (const w of wanted) {
     let target = qGet<AssetRow>(db, "SELECT id, hostname FROM assets WHERE ip = ?", w.targetIp);
     if (!target) {
-      target = {
-        id: lastId(
-          db
-            .prepare(
-              `INSERT INTO assets (hostname, ip, kind, os, status, criticality, risk_score, agent_version, patch_level,
-                 internet_facing, exposed_services, last_seen, source)
-               VALUES (?, ?, 'router', 'unknown', 'online', 2, 15, 'scan-import', 'unknown', 0, '[]', ?, 'scan')`,
-            )
-            .run(w.targetIp, w.targetIp, new Date().toISOString()),
-        ),
-        hostname: w.targetIp,
-      };
+      const id = lastId(
+        db
+          .prepare(
+            `INSERT INTO assets (hostname, ip, kind, os, status, criticality, risk_score, agent_version, patch_level,
+               internet_facing, exposed_services, last_seen, source)
+             VALUES (?, ?, 'router', 'unknown', 'online', 2, 15, 'scan-import', 'unknown', 0, '[]', ?, 'scan')`,
+          )
+          .run(w.targetIp, w.targetIp, new Date().toISOString()),
+      );
+      newAssets.push({ id, hostname: w.targetIp, ip: w.targetIp, kind: "router" });
+      target = { id, hostname: w.targetIp };
     }
     if (out.some((o) => o.targetId === target!.id)) continue;
     out.push({ targetId: target.id, kind: w.kind, suspicious: w.suspicious });

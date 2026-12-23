@@ -34,6 +34,15 @@ interface ScenarioRow {
   interventions: string;
   committed_at: string | null;
   committed_incident_id: number | null;
+  status: "active" | "committed" | "reverted";
+  revert_json: string | null;
+}
+
+/** Exact pre-commit row states, stored on the scenario so a commit is undoable. */
+interface RevertSnapshot {
+  links: { id: number; source: number; target: number; kind: string; bandwidth_mbps: number; utilization: number; suspicious: number }[];
+  quarantined: number[];
+  vulns: { id: number; status: string }[];
 }
 
 function scenarioFromRow(row: ScenarioRow): SandboxScenario {
@@ -45,6 +54,7 @@ function scenarioFromRow(row: ScenarioRow): SandboxScenario {
     interventions: parseInterventions(row.interventions),
     committed_at: row.committed_at,
     committed_incident_id: row.committed_incident_id,
+    status: row.status ?? "active",
   };
 }
 
@@ -133,7 +143,7 @@ sandboxRouter.patch(
     const id = vId(req.params.id);
     const existing = qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id);
     if (!existing) throw new AppError(404, "Scenario not found", "not_found");
-    if (existing.committed_at) throw new AppError(409, "Scenario already committed", "conflict");
+    if (existing.status !== "active") throw new AppError(409, "Only active scenarios can be edited", "conflict");
     const spec = sanitizeSpec((req.body ?? {}) as Record<string, unknown>);
     db.prepare("UPDATE sandbox_scenarios SET interventions = ? WHERE id = ?").run(
       JSON.stringify(toSpec(spec)),
@@ -157,7 +167,7 @@ sandboxRouter.delete(
     const id = vId(req.params.id);
     const existing = qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id);
     if (!existing) throw new AppError(404, "Scenario not found", "not_found");
-    if (existing.committed_at) throw new AppError(409, "Committed scenarios are kept for the record", "conflict");
+    if (existing.status === "committed") throw new AppError(409, "Committed scenarios are kept for the record", "conflict");
     db.prepare("DELETE FROM sandbox_scenarios WHERE id = ?").run(id);
     audit(db, {
       actor: req.user!.username,
@@ -280,7 +290,7 @@ sandboxRouter.post(
     const id = vId(req.params.id);
     const row = qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id);
     if (!row) throw new AppError(404, "Scenario not found", "not_found");
-    if (row.committed_at) throw new AppError(409, "Scenario already committed", "conflict");
+    if (row.status !== "active") throw new AppError(409, "Scenario already committed", "conflict");
 
     const spec = parseInterventions(row.interventions);
     const { input, vulnMeta } = loadForecastInput(db);
@@ -311,6 +321,26 @@ sandboxRouter.post(
 
     const now = new Date().toISOString();
     const actor = req.user!.username;
+
+    // Snapshot the exact rows this commit will change, so POST /:id/revert
+    // can put the world back without guessing.
+    const snapshot: RevertSnapshot = { links: [], quarantined: [], vulns: [] };
+    for (const l of spec.sever ?? []) {
+      const link = qGet<RevertSnapshot["links"][number]>(
+        db,
+        "SELECT id, source, target, kind, bandwidth_mbps, utilization, suspicious FROM network_links WHERE id = ?",
+        l,
+      );
+      if (link) snapshot.links.push(link);
+    }
+    for (const a of spec.quarantine ?? []) {
+      const cur = qGet<{ quarantined: number }>(db, "SELECT quarantined FROM assets WHERE id = ?", a);
+      if (cur && cur.quarantined === 0) snapshot.quarantined.push(a);
+    }
+    for (const v of spec.patch ?? []) {
+      const cur = qGet<{ status: string }>(db, "SELECT status FROM vulnerabilities WHERE id = ?", v);
+      if (cur) snapshot.vulns.push({ id: v, status: cur.status });
+    }
     let incidentId = 0;
     const lines = [
       `Quarantined hosts: ${(spec.quarantine ?? []).join(", ") || "none"}`,
@@ -391,8 +421,8 @@ sandboxRouter.post(
       }
 
       db.prepare(
-        "UPDATE sandbox_scenarios SET committed_at = ?, committed_incident_id = ? WHERE id = ?",
-      ).run(now, incidentId, id);
+        "UPDATE sandbox_scenarios SET committed_at = ?, committed_incident_id = ?, status = 'committed', revert_json = ? WHERE id = ?",
+      ).run(now, incidentId, JSON.stringify(snapshot), id);
 
       audit(db, {
         actor,
@@ -411,6 +441,69 @@ sandboxRouter.post(
       scenario: scenarioFromRow(qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id)!),
       incident_id: incidentId,
     });
+  }),
+);
+
+// --- revert: undo a commit from the snapshot it stored ---
+
+sandboxRouter.post(
+  "/scenarios/:id(\\d+)/revert",
+  requireRole("analyst", "admin"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const row = qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id);
+    if (!row) throw new AppError(404, "Scenario not found", "not_found");
+    if (row.status !== "committed") throw new AppError(409, "Scenario is not committed", "conflict");
+    if (!row.revert_json) throw new AppError(409, "Scenario has no revert snapshot", "conflict");
+
+    const snap = JSON.parse(row.revert_json) as RevertSnapshot;
+    const actor = req.user!.username;
+    const now = new Date().toISOString();
+
+    db.exec("BEGIN");
+    try {
+      // Severed links come back with their original ids; a link recreated
+      // under a recycled id would be overwritten, which is why the snapshot
+      // is taken at commit time and applied while the id is still free.
+      const linkStmt = db.prepare(
+        "INSERT OR REPLACE INTO network_links (id, source, target, kind, bandwidth_mbps, utilization, suspicious) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      );
+      for (const l of snap.links) {
+        linkStmt.run(l.id, l.source, l.target, l.kind, l.bandwidth_mbps, l.utilization, l.suspicious);
+      }
+      for (const a of snap.quarantined) {
+        db.prepare("UPDATE assets SET quarantined = 0 WHERE id = ?").run(a);
+      }
+      const vulnStmt = db.prepare("UPDATE vulnerabilities SET status = ? WHERE id = ?");
+      for (const v of snap.vulns) vulnStmt.run(v.status, v.id);
+
+      db.prepare("UPDATE sandbox_scenarios SET status = 'reverted' WHERE id = ?").run(id);
+      if (row.committed_incident_id) {
+        db.prepare(
+          "INSERT INTO incident_timeline (incident_id, kind, actor, summary, detail, created_at) VALUES (?, 'system', ?, ?, ?, ?)",
+        ).run(
+          row.committed_incident_id,
+          actor,
+          `Reverted the committed interventions of scenario #${row.id} ("${row.name}")`,
+          "Live rows restored from the commit snapshot.",
+          now,
+        );
+      }
+      audit(db, {
+        actor,
+        action: "sandbox_revert",
+        entityType: "scenario",
+        entityId: id,
+        detail: `restored ${snap.links.length} links, ${snap.quarantined.length} assets, ${snap.vulns.length} vulnerabilities`,
+      });
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
+
+    res.json(scenarioFromRow(qGet<ScenarioRow>(db, "SELECT * FROM sandbox_scenarios WHERE id = ?", id)!));
   }),
 );
 

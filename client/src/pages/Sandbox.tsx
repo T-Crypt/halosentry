@@ -176,6 +176,23 @@ export function Sandbox() {
     }
   };
 
+  const revert = async () => {
+    if (!active) return;
+    setBusy(true);
+    try {
+      await api.post(`/sandbox/scenarios/${active.id}/revert`);
+      toast("Commit reverted: live rows restored from the commit snapshot");
+      setRun(null);
+      scenarios.reload();
+      topo.reload();
+      vulns.reload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "revert failed", "err");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const labelFor = (kind: Kind, id: number): string => {
     if (kind === "quarantine") return host.get(id) ?? `asset #${id}`;
     if (kind === "patch") {
@@ -217,7 +234,7 @@ export function Sandbox() {
           title="Scenarios"
           subtitle="Forks of the live graph. Nothing touches live state until you commit."
           actions={
-            active && !active.committed_at && canWrite ? (
+            active && active.status === "active" && canWrite ? (
               <>
                 <Button variant="ghost" onClick={saveScenario} disabled={busy || !dirty} title={dirty ? "Save changes" : "No changes"}>
                   Save
@@ -226,6 +243,10 @@ export function Sandbox() {
                   Delete
                 </Button>
               </>
+            ) : active && active.status === "committed" && canWrite ? (
+              <Button variant="ghost" onClick={revert} disabled={busy} title="Restore live rows from the commit snapshot">
+                Revert commit
+              </Button>
             ) : null
           }
         >
@@ -253,9 +274,13 @@ export function Sandbox() {
                     <span className="truncate">
                       #{s.id} {s.name}
                     </span>
-                    {s.committed_at ? (
+                    {s.status === "committed" ? (
                       <span className="shrink-0 rounded-full border border-ok/40 bg-ok/10 px-2 py-0.5 text-[10px] text-ok">
                         committed → incident #{s.committed_incident_id}
+                      </span>
+                    ) : s.status === "reverted" ? (
+                      <span className="shrink-0 rounded-full border border-glow-amber/40 bg-glow-amber/10 px-2 py-0.5 text-[10px] text-glow-amber">
+                        reverted
                       </span>
                     ) : (
                       <span className="shrink-0 text-[10px] text-faint">
@@ -345,7 +370,7 @@ export function Sandbox() {
               <Button variant="primary" onClick={() => runComparison(draft)} disabled={running}>
                 {running ? "Simulating…" : "Run 72h comparison"}
               </Button>
-              {active && !active.committed_at && canWrite && (
+              {active && active.status === "active" && canWrite && (
                 <Button variant="primary" onClick={commit} disabled={busy} title="Creates an incident and applies these interventions to live state">
                   Commit to IR plan
                 </Button>
@@ -359,11 +384,11 @@ export function Sandbox() {
           subtitle="Highest-leverage interventions under a responder capacity budget."
         >
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-[11px] text-faint">
+            <label className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-faint">
               Capacity
               <TextInput value={budget} onChange={setBudget} ariaLabel="budget" type="number" />
             </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-faint">
+            <label className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-faint">
               Top k
               <TextInput value={k} onChange={setK} ariaLabel="k" type="number" />
             </label>
@@ -386,7 +411,7 @@ export function Sandbox() {
                     {item.label}
                   </p>
                   <p className="mt-0.5 text-[10px] text-faint">
-                    cost {item.cost} · blast −{n2(item.delta_expected)} at T+72h · posture +{n1(item.delta_posture)}
+                    cost {item.cost} · blast −{n2(item.delta_expected)} at T+72h · posture +{n1(item.delta_posture)} · delay +{n2(item.delay_assets_avg)} assets avg
                   </p>
                 </div>
                 <span className="shrink-0 text-[11px] text-mist">#{item.rank}</span>

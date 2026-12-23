@@ -223,6 +223,67 @@ incidentsRouter.post(
   }),
 );
 
+// Full delete, used by test cleanup and by analysts closing out scratch
+// incidents. Child rows cascade (timeline, evidence, actions, assets).
+incidentsRouter.delete(
+  "/:id(\\d+)",
+  requireRole("admin", "analyst"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const existing = qGet<{ id: number; title: string }>(db, "SELECT id, title FROM incidents WHERE id = ?", id);
+    if (!existing) throw new AppError(404, "Incident not found", "not_found");
+    db.prepare("DELETE FROM incidents WHERE id = ?").run(id);
+    audit(db, {
+      actor: req.user!.username,
+      action: "incident_delete",
+      entityType: "incident",
+      entityId: id,
+      detail: existing.title,
+    });
+    res.status(204).end();
+  }),
+);
+
+// Timeline and action deletes exist so a test run can remove the notes and
+// remediation steps it wrote to a shared incident.
+incidentsRouter.delete(
+  "/:id(\\d+)/actions/:actionId(\\d+)",
+  requireRole("admin", "analyst"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const actionId = vId(req.params.actionId);
+    const existing = qGet<{ id: number }>(db, "SELECT id FROM incident_actions WHERE id = ? AND incident_id = ?", actionId, id);
+    if (!existing) throw new AppError(404, "Action not found", "not_found");
+    db.prepare("DELETE FROM incident_actions WHERE id = ?").run(actionId);
+    db.prepare("INSERT INTO incident_timeline (incident_id, kind, actor, summary, detail, created_at) VALUES (?, 'system', ?, ?, NULL, ?)").run(
+      id,
+      req.user!.username,
+      "Remediation action removed",
+      `action ${actionId}`,
+      new Date().toISOString(),
+    );
+    audit(db, { actor: req.user!.username, action: "incident_action_delete", entityType: "incident", entityId: id, detail: `action ${actionId}` });
+    res.status(204).end();
+  }),
+);
+
+incidentsRouter.delete(
+  "/:id(\\d+)/timeline/:entryId(\\d+)",
+  requireRole("admin", "analyst"),
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const entryId = vId(req.params.entryId);
+    const existing = qGet<{ id: number; kind: string }>(db, "SELECT id, kind FROM incident_timeline WHERE id = ? AND incident_id = ?", entryId, id);
+    if (!existing) throw new AppError(404, "Timeline entry not found", "not_found");
+    db.prepare("DELETE FROM incident_timeline WHERE id = ?").run(entryId);
+    audit(db, { actor: req.user!.username, action: "incident_timeline_delete", entityType: "incident", entityId: id, detail: `entry ${entryId} kind ${existing.kind}` });
+    res.status(204).end();
+  }),
+);
+
 incidentsRouter.patch(
   "/:id(\\d+)/actions/:actionId(\\d+)",
   requireRole("admin", "analyst"),

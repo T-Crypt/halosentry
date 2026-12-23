@@ -423,6 +423,8 @@ export interface SandboxScenario {
   interventions: SandboxInterventions;
   committed_at: string | null;
   committed_incident_id: number | null;
+  /** active until commit; reverted once a commit is undone. */
+  status: "active" | "committed" | "reverted";
 }
 
 export interface SandboxRunResult {
@@ -451,6 +453,12 @@ export interface RecommendationItem {
   delta_expected: number;
   /** Posture improvement at the horizon for this pick; positive is better. */
   delta_posture: number;
+  /**
+   * Average assets kept uncompromised across the horizon (area between the
+   * baseline and scenario curves divided by hours). Nonzero even when the
+   * horizon endpoint saturates either way, so delay-only wins still rank.
+   */
+  delay_assets_avg: number;
 }
 
 export interface RecommendationResult {

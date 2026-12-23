@@ -4,7 +4,7 @@ import type { Role } from "@shared/types";
 import { getDb } from "../db.js";
 import { audit } from "../audit.js";
 import { ah, AppError } from "../errors.js";
-import { vStr } from "../validate.js";
+import { vId, vStr } from "../validate.js";
 import {
   createSession,
   currentUser,
@@ -110,5 +110,27 @@ usersRouter.post(
       }
       throw err;
     }
+  }),
+);
+
+usersRouter.delete(
+  "/:id(\\d+)",
+  ah(async (req, res) => {
+    const db = getDb();
+    const id = vId(req.params.id);
+    const existing = db.prepare("SELECT id, username FROM users WHERE id = ?").get(id) as
+      | { id: number; username: string }
+      | undefined;
+    if (!existing) throw new AppError(404, "User not found", "not_found");
+    // Sessions cascade on delete; the audit trail keeps the deletion.
+    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    audit(db, {
+      actor: req.user?.username ?? "unknown",
+      action: "user_delete",
+      entityType: "user",
+      entityId: id,
+      detail: existing.username,
+    });
+    res.status(204).end();
   }),
 );

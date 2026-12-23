@@ -163,7 +163,12 @@ CREATE TABLE IF NOT EXISTS sandbox_scenarios (
   created_at TEXT NOT NULL,
   interventions TEXT NOT NULL,
   committed_at TEXT,
-  committed_incident_id INTEGER REFERENCES incidents(id)
+  committed_incident_id INTEGER REFERENCES incidents(id),
+  -- active | committed | reverted; revert_json holds the exact pre-commit
+  -- row states (severed links, quarantined assets, patched CVEs) so a commit
+  -- can be undone without guessing.
+  status TEXT NOT NULL DEFAULT 'active',
+  revert_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS security_events (

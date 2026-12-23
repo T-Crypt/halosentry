@@ -152,3 +152,36 @@ clean: the incident-detail checks pick an incident that carries assets rather th
 committed plan.
 
 Current totals: 52 unit tests, 107 smoke checks, all passing on Node v26.8.2.
+
+## Adversarial stress pass (added 2026-12-23)
+
+`tests/adversarial.test.ts` (7 tests) probes the corners the happy-path suites do not:
+
+- **Hour boundaries T+0..T+72** on a ring-plus-clique graph with a self-loop, parallel links and an
+  external node: every step finite, blast and likely mass inside [0, node count], posture inside
+  [0, 100] and non-increasing, T+0 reconciled with the live gauge, per-node probability steps
+  bounded by one, and byte-identical reruns.
+- **Horizon prefix invariance**: a 24h or 48h run is exactly the leading slice of a 72h run, over
+  the model and over HTTP.
+- **Degenerate topologies**: severing every link pins the blast at the seed; a lone self-loop is a
+  bounded logistic curve out to 168h; quarantining every node slows the spread without freezing it.
+- **Intervention algebra**: applying the same spec twice is a fixed point, in rows and in curves.
+- **Optimizer calibration**: on a fixture where every intervention only delays saturation (both
+  curves saturate by T+72h), the greedy still produces recommendations, its first pick equals the
+  brute-force best single under the leverage score, the delay term carries the ranking, and the
+  picked intervention demonstrably lowers T+24 while leaving T+72 unchanged. On a prevention
+  fixture the first pick equals the brute-force optimum and the applied pair ends no worse than
+  the baseline.
+
+Smoke cleanup: the suite now captures a baseline (scenario, incident, user, run and topology
+counts plus node ids) before writing anything and deletes exactly what it created at the end —
+committed scenarios reverted then deleted, created incidents deleted, notes and actions deleted,
+toggled actions restored, incident and vulnerability statuses restored, smoke users, scan-imported
+assets and ingest runs deleted. Final checks assert the instance matches the baseline, so three
+consecutive runs against one database each pass with no residue. This also drove two real fixes:
+`DELETE /api/incidents/:id`, `/actions/:id`, `/timeline/:entryId`, `DELETE /api/users/:id`,
+`DELETE /api/network/assets/:id` and `DELETE /api/ingest/runs/:id` exist for cleanup, and ingest
+now reports router placeholder assets it creates for link targets in `new_assets` (previously
+invisible to callers, and to cleanup).
+
+Current totals: 59 unit tests, 133 smoke checks, all passing on Node v26.8.2.
