@@ -1,0 +1,51 @@
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import { config } from "./config.js";
+import { seed } from "./seed.js";
+
+let db: DatabaseSync | null = null;
+
+export function initDb(): DatabaseSync {
+  if (db) return db;
+  const file = path.resolve(config.dbPath);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec(fs.readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  const { n } = qGet<{ n: number }>(db, "SELECT COUNT(*) AS n FROM users") ?? { n: 0 };
+  if (n === 0) {
+    console.log("[halosentry] empty database, seeding synthetic data...");
+    seed(db);
+    console.log("[halosentry] seed complete");
+  }
+  return db;
+}
+
+export function getDb(): DatabaseSync {
+  if (!db) throw new Error("database not initialized");
+  return db;
+}
+
+/** Parse a JSON column defensively; bad JSON degrades to an empty array. */
+export function jsonArr<T>(value: unknown): T[] {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+// Typed query helpers. node:sqlite returns loosely-typed rows; these give
+// call sites honest types without repeating `as unknown as T` everywhere.
+
+export function qGet<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T | undefined {
+  return db.prepare(sql).get(...params) as T | undefined;
+}
+
+export function qAll<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T[] {
+  return db.prepare(sql).all(...params) as T[];
+}

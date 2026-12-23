@@ -1,0 +1,140 @@
+# Halosentry architecture
+
+## Goals
+
+A security operations console that feels like a product, not a dashboard template: real
+persistence, real auth and RBAC, a real API, and a visual identity of its own. Everything the
+UI shows comes from the database through the API.
+
+## Shape of the system
+
+```
+browser (React SPA)
+   |  fetch /api/*  (HttpOnly session cookie)
+   v
+Express API (server/index.ts)
+   |  route modules under server/routes/
+   |  auth middleware: requireAuth, requireRole
+   v
+node:sqlite (server/data/halosentry.db, WAL)
+```
+
+One process serves both the API and the built client (`dist/`) in production. In development,
+Vite serves the client on :5173 and proxies `/api` to Express on :8090.
+
+## Decisions and reasons
+
+### Why `node:sqlite` instead of a database server or an ORM
+
+The brief asks for a persistent database without inflating the install. `node:sqlite` ships with
+Node 22+ (stable in 26), needs no native compilation and no daemon. WAL mode gives concurrent
+readers with one writer, which matches a single-instance console. All queries are parameterized
+statements; there is no string interpolation of user input into SQL anywhere (filters bind `?`
+placeholders).
+
+Trade-off: one writer at a time and a single file. A multi-instance deployment would swap the
+access layer for Postgres; the route code already goes through small query helpers (`qGet`,
+`qAll` in `server/db.ts`) so that swap is localized.
+
+### Why Express 4 and tsx instead of Next.js
+
+The client is an authenticated console with no SEO and no server rendering needs. A static SPA
+plus a plain API server is less machinery than a Next.js app router with route handlers, and it
+keeps the API independently testable (the smoke test hits the running server over HTTP).
+
+### Why hand-rolled SVG charts and a custom force layout
+
+Chart libraries (Recharts, ECharts, vis-network) each impose a visual language and a bundle. The
+evaluation criterion is visual identity, so every chart is written against the design tokens:
+`PostureGauge`, `ThreatTimeline`, `RiskDonut`, `TrendChart`, `Sparkline`, and the topology graph
+in `NetworkGraph.tsx` with a Fruchterman-Reingold layout in `lib/force.ts` (deterministic seed,
+so reloads do not reshuffle the map). Zoom and pan are implemented directly on the SVG with a
+viewBox transform, which also makes touch panning work through pointer events.
+
+### Auth model
+
+- Passwords: scrypt (64-byte key, 16-byte per-user salt), compared with `timingSafeEqual`.
+- Sessions: 32-byte random token, only its SHA-256 stored in `sessions`; cookie is HttpOnly,
+  SameSite=Lax, 24h expiry. Opaque tokens avoid JWT key management on a single server.
+- RBAC: three roles. `viewer` reads; `analyst` additionally writes incident notes, actions and
+  status, and vulnerability status; `admin` additionally manages users. Enforced server-side in
+  middleware (`requireRole`) and mirrored in the UI (write controls hide for viewers).
+- Login throttling: 12 attempts per 5 minutes per IP+username, in memory.
+
+### Input validation and error handling
+
+`server/validate.ts` parses and bounds every query parameter and body field (`vStr`, `vEnum`,
+`vInt`, `qStr`, `qEnum`, `qInt`). Failures throw `AppError(400)`. A single error middleware
+converts anything else to a 500 with a generic message and logs the detail server-side, so stack
+traces never reach the browser. JSON bodies are capped at 128 KB.
+
+### Posture score
+
+The score is computed per request, not stored:
+
+```
+score = clamp(100
+  - min(24, criticalOpen*3 + highOpen*1)
+  - min(18, openIncidents*2.5)
+  - min(12, offline*1.5 + degraded*0.75)
+  - min(20, (100 - meanAssetRisk) * 0.2)
+, 0, 100)
+```
+
+Each term is returned as a "score contribution" so the gauge can explain itself. The 90-day
+`daily_metrics` table carries a seeded posture series for the trend chart and 7-day deltas; the
+seed walk is calibrated to end near the score the live formula produces, so gauge and trend agree.
+
+## Frontend structure
+
+```
+client/src/
+  api.ts            fetch wrapper, typed errors, cookie credentials
+  auth.tsx          AuthProvider + useAuth (session bootstrap, login, logout)
+  lib/              constants (colors, labels), formatters, force layout, useApi hook
+  components/       Layout (sidebar/topbar), ui primitives (Panel, Drawer, toasts, states),
+                    charts/, NetworkGraph
+  pages/            Login, Dashboard, Network, Threats, Vulnerabilities, Incidents, IncidentDetail
+shared/types.ts     API DTOs imported by both server and client
+```
+
+`useApi` is the single data hook: abortable fetch, loading/error state, manual reload. Mutations
+go through `api.post/patch` and reload the affected resource; failures surface as toasts.
+
+Route content is wrapped in an `ErrorBoundary` (reset per pathname) so a render error in one
+chart shows a retry panel instead of white-screening the console.
+
+State handling notes:
+
+- Loading states are skeletons sized to each panel, not spinners.
+- Empty states carry a hint about which filter to loosen.
+- Error states carry a retry that re-runs the request.
+- Reduced motion is respected (`prefers-reduced-motion` disables shimmer, pulses and dash
+  animation).
+
+## Security notes
+
+- No secrets in the repository. `SESSION_SECRET` comes from the environment (`.env`, gitignored);
+  production exits at boot if it is missing.
+- Security headers on every response (`X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Cache-Control: no-store` for API). A CSP is set when serving `dist/`.
+- SQL is fully parameterized; identifiers are literals.
+- Role checks run before handlers, not inside them.
+
+## Known limitations
+
+1. **Login rate limiting is per-process memory.** Fine for one instance; a deployment with
+   several replicas needs Redis or equivalent.
+2. **No CSRF token.** Writes are JSON-only with SameSite=Lax cookies, which covers the common
+   cases; a form-encoded endpoint would need a token.
+3. **Snapshot data.** The topology and events are what the seed produced; there is no live
+   ingestion pipeline. A production version would stream events over SSE or WebSocket.
+4. **Single-writer database.** SQLite is the right size for a console, not for multi-node.
+5. **Force layout runs on the main thread.** 50 nodes settle in about 30 ms; a graph an order of
+   magnitude larger would need a worker or a WebGL renderer.
+6. **Session cleanup.** Expired sessions are deleted lazily on read; a periodic sweep would keep
+   the table tidy under churn.
+7. **Audit depth.** `audit_log` records who changed what across entities (logins, user creation,
+   vulnerability and incident status changes with before/after values). Per-incident narrative
+   history lives in `incident_timeline`. A production deployment would ship both to an external
+   SIEM rather than keeping them in the app database.

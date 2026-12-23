@@ -1,0 +1,240 @@
+// HALOSENTRY API smoke test. Run against a live server: node scripts/smoke.mjs [baseUrl]
+const BASE = process.argv[2] ?? "http://127.0.0.1:8090";
+
+let pass = 0;
+let fail = 0;
+
+function check(name, cond, extra = "") {
+  if (cond) {
+    pass += 1;
+    console.log(`  ok  ${name}`);
+  } else {
+    fail += 1;
+    console.log(`FAIL  ${name} ${extra}`);
+  }
+}
+
+class Client {
+  constructor() {
+    this.cookies = new Map();
+  }
+  cookieHeader() {
+    return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  }
+  async req(method, path, body) {
+    const headers = { "Content-Type": "application/json" };
+    if (this.cookies.size) headers.Cookie = this.cookieHeader();
+    const res = await fetch(BASE + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    for (const sc of res.headers.getSetCookie?.() ?? []) {
+      const [pair] = sc.split(";");
+      const idx = pair.indexOf("=");
+      this.cookies.set(pair.slice(0, idx), pair.slice(idx + 1));
+    }
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {
+      /* 204 etc */
+    }
+    return { status: res.status, json };
+  }
+  get(p) { return this.req("GET", p); }
+  post(p, b) { return this.req("POST", p, b); }
+  patch(p, b) { return this.req("PATCH", p, b); }
+}
+
+async function main() {
+  console.log(`HALOSENTRY smoke test against ${BASE}\n`);
+
+  // health
+  const health = await fetch(`${BASE}/api/health`).then((r) => r.json());
+  check("health returns ok", health.ok === true);
+
+  // unauthenticated
+  const anon = await new Client().get("/api/dashboard/summary");
+  check("unauthenticated dashboard -> 401", anon.status === 401);
+
+  // login as each role
+  const admin = new Client();
+  let r = await admin.post("/api/auth/login", { username: "admin", password: "halosentry-admin" });
+  check("admin login", r.status === 200 && r.json?.user?.role === "admin", JSON.stringify(r.json));
+
+  const analyst = new Client();
+  r = await analyst.post("/api/auth/login", { username: "analyst", password: "halosentry-analyst" });
+  check("analyst login", r.status === 200 && r.json?.user?.role === "analyst");
+
+  const viewer = new Client();
+  r = await viewer.post("/api/auth/login", { username: "viewer", password: "halosentry-viewer" });
+  check("viewer login", r.status === 200 && r.json?.user?.role === "viewer");
+
+  const bad = await new Client().post("/api/auth/login", { username: "admin", password: "wrong" });
+  check("bad password -> 401", bad.status === 401);
+
+  // me
+  r = await analyst.get("/api/auth/me");
+  check("auth/me", r.status === 200 && r.json?.user?.username === "analyst");
+
+  // dashboard
+  r = await analyst.get("/api/dashboard/summary");
+  const d = r.json;
+  check("dashboard 200", r.status === 200);
+  check("posture score in range", d?.posture?.score >= 0 && d?.posture?.score <= 100, String(d?.posture?.score));
+  check("posture factors present", Array.isArray(d?.posture?.factors) && d.posture.factors.length === 4);
+  check("timeline has 48 buckets", d?.timeline?.length === 48);
+  check("trends has 90 days", d?.trends?.length === 90);
+  check("risk distribution 4 bands", d?.risk_distribution?.length === 4);
+  check("recent events present", d?.recent_events?.length > 0);
+  check("top threats present", d?.top_threats?.length > 0);
+  check("kpi series present", Array.isArray(d?.kpis?.active_threats_series) && d.kpis.active_threats_series.length === 14);
+
+  // network
+  r = await analyst.get("/api/network/topology");
+  const topo = r.json;
+  check("topology 200", r.status === 200);
+  check("topology nodes >= 40", topo?.nodes?.length >= 40, String(topo?.nodes?.length));
+  check("topology links >= 50", topo?.links?.length >= 50, String(topo?.links?.length));
+  check("some node threat-flagged", topo?.nodes?.some((n) => n.threat.level !== "none"));
+  check("suspicious link exists", topo?.links?.some((l) => l.suspicious));
+  const wsEng02 = topo?.nodes?.find((n) => n.hostname === "ws-eng-02");
+  check("ws-eng-02 exists", Boolean(wsEng02));
+
+  r = await analyst.get(`/api/network/nodes/${wsEng02.id}`);
+  check("node detail 200", r.status === 200);
+  check("node detail has connections", r.json?.connections?.length > 0);
+  check("node detail threat label", Boolean(r.json?.node?.threat?.label));
+
+  r = await analyst.get("/api/network/nodes/999999");
+  check("unknown node -> 404", r.status === 404);
+
+  r = await analyst.get("/api/network/surface");
+  check("surface 200 with services", r.status === 200 && r.json?.exposed_service_count > 0);
+
+  // threats
+  r = await analyst.get("/api/threats?limit=5");
+  check("threats list 200", r.status === 200 && r.json?.items?.length === 5 && r.json?.total >= 10);
+  r = await analyst.get("/api/threats?q=mirage");
+  check("threat search works", r.status === 200 && r.json?.items?.length > 0);
+  r = await analyst.get("/api/threats?severity=nonexistent");
+  check("bad severity -> 400", r.status === 400);
+  r = await analyst.get("/api/threats?limit=1");
+  const tid = r.json.items[0].id;
+  r = await analyst.get(`/api/threats/${tid}`);
+  check("threat detail 200", r.status === 200);
+  check("threat detail has techniques", r.json?.mitre_techniques?.length > 0);
+  check("threat detail has indicators", Array.isArray(r.json?.indicators));
+  check("threat detail has 30d activity", r.json?.activity?.length === 30);
+  r = await analyst.get("/api/threats/actors");
+  check("actors list", r.status === 200 && r.json?.actors?.length === 5);
+  r = await analyst.get("/api/threats/actors/1");
+  check("actor detail", r.status === 200 && r.json?.threats?.length > 0);
+
+  // vulns
+  r = await analyst.get("/api/vulns?limit=5");
+  check("vulns list 200", r.status === 200 && r.json?.items?.length === 5);
+  r = await analyst.get("/api/vulns/summary");
+  check("vuln summary", r.status === 200 && r.json?.total >= 30 && r.json?.open_by_severity?.critical >= 0);
+  r = await analyst.get("/api/vulns?limit=1");
+  const vulnId = r.json.items[0].id;
+  r = await analyst.get(`/api/vulns/${vulnId}`);
+  check("vuln detail with assets", r.status === 200 && Array.isArray(r.json?.affected_assets));
+
+  // RBAC on vuln patch
+  r = await viewer.patch(`/api/vulns/${vulnId}`, { status: "open" });
+  check("viewer vuln patch -> 403", r.status === 403);
+  r = await analyst.patch(`/api/vulns/${vulnId}`, { status: "in_progress" });
+  check("analyst vuln patch -> 200", r.status === 200 && r.json?.status === "in_progress");
+  r = await analyst.patch(`/api/vulns/${vulnId}`, { status: "bogus" });
+  check("bad vuln status -> 400", r.status === 400);
+
+  // incidents
+  r = await analyst.get("/api/incidents?limit=5");
+  check("incidents list 200", r.status === 200 && r.json?.items?.length > 0);
+  const incId = r.json.items[0].id;
+  r = await analyst.get(`/api/incidents/${incId}`);
+  check("incident detail 200", r.status === 200);
+  check("incident timeline present", r.json?.timeline?.length > 0);
+  check("incident evidence present", Array.isArray(r.json?.evidence));
+  check("incident actions present", Array.isArray(r.json?.actions));
+  check("incident assets present", r.json?.assets?.length > 0);
+
+  r = await viewer.post(`/api/incidents/${incId}/notes`, { body: "viewer note" });
+  check("viewer note -> 403", r.status === 403);
+  r = await analyst.post(`/api/incidents/${incId}/notes`, { body: "Smoke test note: verified beacon isolation." });
+  check("analyst note -> 201", r.status === 201);
+  check("note returns real id", typeof r.json?.id === "number" && r.json.id > 0, JSON.stringify(r.json?.id));
+  r = await analyst.post(`/api/incidents/${incId}/notes`, { body: "" });
+  check("empty note -> 400", r.status === 400);
+
+  r = await analyst.patch(`/api/incidents/${incId}`, { status: "investigating" });
+  check("analyst status change -> 200", r.status === 200);
+  r = await analyst.get(`/api/incidents/${incId}`);
+  const noteAdded = r.json.timeline.some((t) => t.kind === "note" && t.summary.includes("Smoke test note"));
+  check("note appears in timeline", noteAdded);
+
+  // actions toggle
+  if (r.json.actions.length > 0) {
+    const a = r.json.actions[0];
+    r = await analyst.patch(`/api/incidents/${incId}/actions/${a.id}`, { done: !a.done });
+    check("action toggle -> 200", r.status === 200 && r.json?.done === !a.done);
+  }
+  r = await analyst.post(`/api/incidents/${incId}/actions`, { description: "Smoke test remediation step" });
+  check("action create -> 201 with id", r.status === 201 && r.json?.id > 0, JSON.stringify(r.json?.id));
+
+  // pagination
+  r = await analyst.get("/api/vulns?limit=5&offset=0");
+  const firstPage = r.json.items.map((v) => v.id);
+  r = await analyst.get("/api/vulns?limit=5&offset=5");
+  const secondPage = r.json.items.map((v) => v.id);
+  check("pagination offset changes page", secondPage.length > 0 && secondPage[0] !== firstPage[0]);
+  check("pagination keeps total", r.json.total >= 30);
+
+  // events
+  r = await analyst.get("/api/events?limit=10");
+  check("events list", r.status === 200 && r.json?.items?.length === 10);
+  r = await analyst.get("/api/events?severity=critical&limit=5");
+  check("events severity filter", r.status === 200 && r.json.items.every((e) => e.severity === "critical"));
+
+  // users (admin only)
+  r = await viewer.get("/api/users");
+  check("viewer users -> 403", r.status === 403);
+  r = await admin.get("/api/users");
+  check("admin users list", r.status === 200 && Array.isArray(r.json?.users) && r.json.users.length >= 3);
+  const newUser = `smoke.${Date.now().toString(36)}`;
+  r = await admin.post("/api/users", { username: newUser, display_name: "Smoke Tester", password: "smoke-password-1", role: "viewer" });
+  check("admin create user -> 201", r.status === 201, JSON.stringify(r.json));
+  r = await admin.post("/api/users", { username: newUser, display_name: "Dup", password: "smoke-password-1", role: "viewer" });
+  check("duplicate user -> 409", r.status === 409);
+
+  // audit log (after writes above so entries exist)
+  r = await viewer.get("/api/audit?limit=5");
+  check("viewer audit -> 403", r.status === 403);
+  r = await admin.get("/api/audit?limit=50");
+  check("admin audit list", r.status === 200 && r.json?.items?.length > 0);
+  const auditActions = new Set((r.json?.items ?? []).map((a) => a.action));
+  check("audit records vuln status change", auditActions.has("vuln_status"));
+  check("audit records user creation", auditActions.has("user_create"));
+  check("audit records login", auditActions.has("login"));
+
+  // logout
+  r = await analyst.post("/api/auth/logout");
+  check("logout -> 204", r.status === 204);
+  r = await analyst.get("/api/auth/me");
+  check("session cleared after logout", r.status === 401);
+
+  // static client served
+  const page = await fetch(`${BASE}/`);
+  const html = await page.text();
+  check("client index served", page.status === 200 && html.includes("HALOSENTRY"));
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail > 0 ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error("smoke crashed:", err);
+  process.exit(1);
+});
