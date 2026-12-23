@@ -1,12 +1,17 @@
 // UI inspection script: logs in and captures screenshots of every page.
+// Optional dev tool: needs playwright-core and a chromium binary.
+// Set WEB_SHOT_DIR to a directory that contains playwright-core, and
+// CHROME_PATH to a chrome executable, if the defaults below do not fit.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 
-const require = createRequire("/home/tcrypt/.local/share/web-shot/");
+const require = createRequire(
+  path.join(process.env.WEB_SHOT_DIR ?? path.join(process.env.HOME ?? "/root", ".local/share/web-shot"), "shoot.cjs"),
+);
 const { chromium } = require("playwright-core");
 
-const BASE = process.env.AEGIS_BASE ?? "http://127.0.0.1:8090";
+const BASE = process.env.HALOSENTRY_BASE ?? "http://127.0.0.1:8090";
 const OUT = path.resolve(import.meta.dirname, "..", "shots");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -18,8 +23,9 @@ async function shoot(page, name, opts = {}) {
   console.log("shot", name);
 }
 
+const defaultChrome = path.join(process.env.HOME ?? "/root", ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome");
 const browser = await chromium.launch({
-  executablePath: process.env.HOME + "/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
+  executablePath: process.env.CHROME_PATH ?? (fs.existsSync(defaultChrome) ? defaultChrome : undefined),
   args: ["--no-sandbox"],
 });
 

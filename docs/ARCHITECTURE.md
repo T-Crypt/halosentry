@@ -1,4 +1,4 @@
-# Halosentry architecture
+# HaloSentry architecture
 
 ## Goals
 

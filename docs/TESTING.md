@@ -1,4 +1,4 @@
-# Halosentry testing results
+# HaloSentry testing results
 
 Run date: 2026-12-23. Environment: Node v26.8.2, Linux, headless Chromium (Playwright) for UI
 checks.

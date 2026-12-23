@@ -1,8 +1,8 @@
-# Halosentry
+# HaloSentry
 
 <p align="center">
 <svg width="100%" viewBox="0 0 1200 300" xmlns="http://www.w3.org/2000/svg" role="img">
-  <title>Halosentry: local-first security command center, built entirely by a local model on an RTX 4090</title>
+  <title>HaloSentry: local-first security command center, built entirely by a local model on an RTX 4090</title>
   <defs>
     <linearGradient id="hs-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0b0f15"/>
@@ -71,7 +71,7 @@
 </svg>
 </p>
 
-Halosentry is a self-contained security command center: a React single-page client over an Express
+HaloSentry is a self-contained security command center: a React single-page client over an Express
 API with SQLite persistence. Posture scoring, a live network topology, threat intelligence with
 MITRE ATT&CK mappings, a vulnerability inventory and an incident workflow. Every number on screen
 comes from the database through the API. All data is synthetic and labeled as such.
@@ -104,7 +104,7 @@ on 2026-12-23 and come from the session record, not from memory.
 | 13:17 | First tested delivery: 63 of 63 API checks, 12 screenshots reviewed |
 | 13:24 | Review brief. Five fixes: error boundary, audit log, real ids, unit tests, pagination |
 | 13:26 | Review pass done: 72 of 72 API checks, 17 of 17 unit tests |
-| 13:26 | Registry conflict check, rename to Halosentry, repo moved under ~/projects |
+| 13:26 | Registry conflict check, rename to HaloSentry, repo moved under ~/projects |
 
 Twenty-two minutes from brief to first tested delivery. Seven more minutes to the hardened pass.
 Naming, registry checks and this document added about ten minutes on top.
@@ -188,7 +188,7 @@ Demo accounts. The login page has buttons that fill them in.
 npm run typecheck   # tsc across client, server and tests
 npm run test:unit   # 17 unit tests: posture formula, validators, force layout
 npm test            # 72-check API smoke test against a running server
-node scripts/shoot.mjs   # headless-browser screenshots into shots/
+node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 
 ## Documentation

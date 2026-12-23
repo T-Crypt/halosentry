@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Halosentry - Advanced Cybersecurity Intelligence & Threat Visualization Platform",
+  "description": "HaloSentry - Advanced Cybersecurity Intelligence & Threat Visualization Platform",
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch server/index.ts",
