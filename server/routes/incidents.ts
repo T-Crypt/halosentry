@@ -254,9 +254,19 @@ incidentsRouter.delete(
     const db = getDb();
     const id = vId(req.params.id);
     const actionId = vId(req.params.actionId);
-    const existing = qGet<{ id: number }>(db, "SELECT id FROM incident_actions WHERE id = ? AND incident_id = ?", actionId, id);
+    const existing = qGet<{ id: number; description: string }>(
+      db,
+      "SELECT id, description FROM incident_actions WHERE id = ? AND incident_id = ?",
+      actionId,
+      id,
+    );
     if (!existing) throw new AppError(404, "Action not found", "not_found");
     db.prepare("DELETE FROM incident_actions WHERE id = ?").run(actionId);
+    // The add route wrote a timeline entry for this action; remove it with it.
+    db.prepare("DELETE FROM incident_timeline WHERE incident_id = ? AND kind = 'action' AND summary = ?").run(
+      id,
+      `Remediation action added: ${existing.description}`,
+    );
     db.prepare("INSERT INTO incident_timeline (incident_id, kind, actor, summary, detail, created_at) VALUES (?, 'system', ?, ?, NULL, ?)").run(
       id,
       req.user!.username,
