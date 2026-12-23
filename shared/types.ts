@@ -33,6 +33,8 @@ export interface Asset {
   patch_level: string;
   internet_facing: boolean;
   last_seen: string; // ISO
+  /** Isolated on its links after a committed counterfactual scenario. */
+  quarantined: boolean;
 }
 
 export interface TopologyNode extends Asset {
@@ -401,4 +403,59 @@ export interface SessionUser {
 
 export interface AuthResponse {
   user: SessionUser;
+}
+// --- counterfactual sandbox ---
+
+export interface SandboxInterventions {
+  /** Asset ids to isolate on their links. */
+  quarantine: number[];
+  /** network_links row ids to sever. */
+  sever: number[];
+  /** vulnerabilities row ids to patch (close). */
+  patch: number[];
+}
+
+export interface SandboxScenario {
+  id: number;
+  name: string;
+  created_by: string;
+  created_at: string;
+  interventions: SandboxInterventions;
+  committed_at: string | null;
+  committed_incident_id: number | null;
+}
+
+export interface SandboxRunResult {
+  horizon_hours: number;
+  /** Live posture and expected compromised mass before any projection. */
+  baseline: ForecastResult["baseline"];
+  baseline_steps: ForecastStep[];
+  scenario_steps: ForecastStep[];
+  delta: {
+    /** Scenario minus baseline at the final hour; negative is better. */
+    expected_at_end: number;
+    posture_at_end: number;
+    likely_at_end: number;
+    /** Largest single-hour blast-radius gap over the horizon. */
+    max_blast_gap: number;
+  };
+}
+
+export interface RecommendationItem {
+  rank: number;
+  kind: "quarantine" | "sever" | "patch";
+  target_id: number;
+  label: string;
+  cost: number;
+  /** Drop in expected compromised assets at the horizon for this pick. */
+  delta_expected: number;
+  /** Posture improvement at the horizon for this pick; positive is better. */
+  delta_posture: number;
+}
+
+export interface RecommendationResult {
+  budget: number;
+  k: number;
+  hours: number;
+  items: RecommendationItem[];
 }

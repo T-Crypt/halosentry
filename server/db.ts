@@ -35,6 +35,9 @@ function migrate(db: DatabaseSync): void {
   if (!assetCols.includes("source")) {
     db.exec("ALTER TABLE assets ADD COLUMN source TEXT NOT NULL DEFAULT 'seed'");
   }
+  if (!assetCols.includes("quarantined")) {
+    db.exec("ALTER TABLE assets ADD COLUMN quarantined INTEGER NOT NULL DEFAULT 0");
+  }
 }
 
 /** Parse a JSON column defensively; bad JSON degrades to an empty array. */

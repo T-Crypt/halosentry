@@ -65,6 +65,8 @@ export interface ForecastAsset {
   criticality: number;
   vulns: ForecastAssetVulns;
   incidents: ForecastAssetIncident[];
+  /** Set by a committed sandbox scenario; isolates the node on its links. */
+  quarantined?: boolean;
 }
 
 export interface ForecastLink {
@@ -74,6 +76,8 @@ export interface ForecastLink {
   suspicious: boolean;
   /** Link utilization 0-1; congested paths carry compromise faster. */
   utilization: number;
+  /** Row id when loaded from the database; sandbox severing keys on it. */
+  id?: number;
 }
 
 /** One active or contained campaign: its techniques and the actor's skill. */
@@ -89,6 +93,13 @@ export interface ForecastInput {
   /** Incidents not resolved, dashboard definition; the projection grows this. */
   open_incidents: number;
   horizonHours?: number;
+  /**
+   * Dashboard-definition open vulnerability counts (distinct rows, not per
+   * junction). The live baseline must equal GET /api/dashboard/summary to the
+   * digit, and the dashboard counts rows; the per-asset junction counts stay
+   * separate because the projection needs exposure mass per host.
+   */
+  posture_counts?: { critical_open: number; high_open: number };
 }
 
 export interface TtpPressure {
@@ -182,7 +193,11 @@ export function simulateContagion(input: ForecastInput): ForecastResult {
   };
   for (const link of input.links) {
     if (!states.has(link.source) || !states.has(link.target)) continue;
-    const w = linkWeight(link, lateralBoost);
+    let w = linkWeight(link, lateralBoost);
+    // A quarantined endpoint isolates: compromise crosses it slowly.
+    if (states.get(link.source)!.asset.quarantined || states.get(link.target)!.asset.quarantined) {
+      w *= 0.15;
+    }
     addEdge(link.source, link.target, w);
     addEdge(link.target, link.source, w);
   }
@@ -191,6 +206,10 @@ export function simulateContagion(input: ForecastInput): ForecastResult {
   const perNode: number[][] = [...states.keys()].map(() => new Array<number>(hours).fill(0));
   const index = new Map([...states.keys()].map((id, i) => [id, i]));
   const p = (id: number) => states.get(id)!.p;
+  // Mass at t=0 is what the live posture already accounts for; the blast
+  // deduction only charges growth above it, so steps[0] reconciles exactly
+  // with the live gauge.
+  const expectedAtZero = [...states.values()].reduce((s, st) => s + st.p, 0);
 
   const steps: ForecastStep[] = [];
   const current = currentInputs(input);
@@ -206,12 +225,14 @@ export function simulateContagion(input: ForecastInput): ForecastResult {
       .filter((st) => st.infra)
       .reduce((s, st) => s + st.p * (st.asset.criticality / 5), 0);
     const projectedIncidents = current.openIncidents + Math.round(0.5 * expected);
-    // Projected posture: the live formula plus one extra deduction for expected
-    // compromised mass. The formula's own deductions saturate on unhealthy
-    // deployments, so without this term the decay curve would be flat exactly
-    // where analysts need to see it.
-    const blastPenalty = Math.min(18, expected * 0.35);
-    const posture = Math.max(0, computePosture(projectedInputs(states, current, expected)).score - blastPenalty);
+    // Hour 0 is the live state: the gauge, the dashboard summary and the first
+    // projected point must agree to the digit. From hour 1 on, the projection
+    // charges the live formula plus one capped deduction for expected
+    // compromised mass grown above the t=0 seed. The formula's own deductions
+    // saturate on unhealthy deployments, so without this term the decay curve
+    // would be flat exactly where analysts need to see it.
+    const blastPenalty = Math.min(18, Math.max(0, expected - expectedAtZero) * 0.35);
+    const posture = hour === 0 ? baselinePosture : Math.max(0, computePosture(projectedInputs(states, current, expected)).score - blastPenalty);
 
     steps.push({
       hour,
@@ -301,6 +322,12 @@ function currentInputs(
     criticalOpen += a.vulns.critical;
     highOpen += a.vulns.high;
   }
+  // The live baseline mirrors the dashboard gauge, which counts distinct
+  // vulnerability rows rather than per-asset junction rows.
+  if (input.posture_counts) {
+    criticalOpen = input.posture_counts.critical_open;
+    highOpen = input.posture_counts.high_open;
+  }
   const offline = real.filter((a) => a.status === "offline").length;
   const degraded = real.filter((a) => a.status === "degraded").length;
   const meanRisk = real.length ? real.reduce((s, a) => s + a.risk_score, 0) / real.length : 0;
@@ -348,4 +375,50 @@ function projectedInputs(
     degradedAssets: degraded,
     meanRisk: current.meanRisk,
   };
+}
+
+// --- counterfactual interventions ---
+
+/** What a sandbox scenario asks for. Ids refer to live rows. */
+export interface InterventionSpec {
+  /** Asset ids to isolate on their links. */
+  quarantine?: number[];
+  /** network_links row ids to sever. */
+  sever?: number[];
+  /** vulnerabilities row ids to patch (close). */
+  patch?: number[];
+}
+
+export interface InterventionVulnMeta {
+  asset_id: number;
+  severity: keyof ForecastAssetVulns;
+}
+
+/**
+ * Clone the forecast input with a scenario's interventions applied. Pure and
+ * side-effect free: the live rows are untouched until a commit.
+ */
+export function applyInterventions(
+  input: ForecastInput,
+  spec: InterventionSpec,
+  vulnMeta: Map<number, InterventionVulnMeta>,
+): ForecastInput {
+  const quarantine = new Set(spec.quarantine ?? []);
+  const sever = new Set(spec.sever ?? []);
+  const patch = new Set(spec.patch ?? []);
+
+  const assets = input.assets.map((a) => ({
+    ...a,
+    quarantined: Boolean(a.quarantined) || quarantine.has(a.id),
+    vulns: { ...a.vulns },
+  }));
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  for (const [vulnId, meta] of vulnMeta) {
+    if (!patch.has(vulnId)) continue;
+    const asset = byId.get(meta.asset_id);
+    if (asset) asset.vulns[meta.severity] = Math.max(0, asset.vulns[meta.severity] - 1);
+  }
+
+  const links = input.links.filter((l) => l.id === undefined || !sever.has(l.id));
+  return { ...input, assets, links };
 }

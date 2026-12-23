@@ -35,6 +35,7 @@ export const api = {
     request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }),
   patch: <T,>(path: string, body?: unknown) =>
     request<T>(path, { method: "PATCH", body: body === undefined ? undefined : JSON.stringify(body) }),
+  del: <T,>(path: string) => request<T>(path, { method: "DELETE" }),
   /** Raw-body POST for scan uploads: Nmap XML as text, or a JSON string. */
   postRaw: <T,>(path: string, body: string, contentType: string) =>
     request<T>(path, { method: "POST", body, headers: { "Content-Type": contentType } }),

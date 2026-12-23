@@ -166,6 +166,38 @@ term: the horizon answers "if left unmitigated".
 The topology view scrubs per-node likelihood; the dashboard panel scrubs projected posture decay
 and blast radius.
 
+## Counterfactual sandbox
+
+| Method | Path | Roles | Notes |
+| --- | --- | --- | --- |
+| GET | `/sandbox/scenarios` | any | Last 50 scenarios, newest first |
+| POST | `/sandbox/scenarios` | analyst+ | `{name, interventions?}`; forks the live graph, writes nothing else |
+| PATCH | `/sandbox/scenarios/:id` | analyst+ | Replace the intervention set; 409 once committed |
+| DELETE | `/sandbox/scenarios/:id` | analyst+ | 409 once committed |
+| POST | `/sandbox/run` | any | `{interventions?, scenario_id?, hours?}`; baseline and scenario trajectories plus deltas |
+| GET | `/sandbox/recommendations?budget=&k=` | any | Highest-leverage interventions under a capacity budget |
+| POST | `/sandbox/scenarios/:id/commit` | analyst+ | Applies interventions to live rows and opens an IR incident; 409 if stale or already committed |
+
+Interventions are `{quarantine: [assetId], sever: [linkId], patch: [vulnId]}`. Quarantine sets
+`assets.quarantined`, which suppresses link transmission to 15%. Sever deletes the
+`network_links` row. Patch sets the vulnerability to `patched`; only patchable CVEs are
+candidates.
+
+`/sandbox/run` returns `baseline_steps` and `scenario_steps` from the same simulation, so the
+first point of both equals the live gauge exactly and every difference between the curves is
+attributable to the interventions. `delta` carries the end-of-horizon differences and the
+largest single-hour blast-radius gap.
+
+`/sandbox/recommendations` runs a sequential greedy: pick the intervention with the largest drop
+in expected compromised assets at T+72h, apply it to the working scenario, re-evaluate the rest,
+repeat until the capacity budget or `k` runs out. Re-evaluating matters because two interventions
+can cover the same path and the second one's leverage drops once the first is in place.
+
+Commit is the only sandbox write. It runs in one transaction: apply the interventions, insert the
+incident with its timeline entry and one action per intervention, link the acted-on hosts through
+`incident_assets`, mark the scenario committed. Stale ids (asset gone, link deleted, CVE already
+patched) fail the whole commit with 409 and roll back.
+
 ## Examples
 
 ```bash

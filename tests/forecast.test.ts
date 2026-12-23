@@ -212,9 +212,9 @@ test("horizon parameter controls grid length and is clamped", () => {
   }
 });
 
-test("projected posture decays from the live baseline when a blast exists", () => {
+test("projected posture reconciles at T+0 and decays from the live baseline", () => {
   const result = simulateContagion(chainInput());
-  assert.ok(result.steps[0].posture < result.baseline.posture, "t=0 projection already counts immediate exposure");
+  assert.equal(result.steps[0].posture, result.baseline.posture, "T+0 must equal the live gauge exactly");
   assert.ok(result.steps[72].posture < result.steps[0].posture, "posture decays over the horizon");
   assert.ok(result.steps[72].projected_incidents > result.steps[0].projected_incidents);
 });

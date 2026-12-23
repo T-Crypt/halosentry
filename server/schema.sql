@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS assets (
   internet_facing INTEGER NOT NULL DEFAULT 0,
   exposed_services TEXT NOT NULL DEFAULT '[]', -- JSON array of {port,proto,service}
   last_seen TEXT NOT NULL,
-  source TEXT NOT NULL DEFAULT 'seed' -- 'seed' for synthetic data, 'scan' for imported scans
+  source TEXT NOT NULL DEFAULT 'seed', -- 'seed' for synthetic data, 'scan' for imported scans
+  quarantined INTEGER NOT NULL DEFAULT 0 -- set when a counterfactual scenario is committed
 );
 
 CREATE TABLE IF NOT EXISTS network_links (
@@ -150,6 +151,19 @@ CREATE TABLE IF NOT EXISTS incident_actions (
   done INTEGER NOT NULL DEFAULT 0,
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+
+-- Counterfactual sandbox scenarios. Interventions are JSON:
+-- {"quarantine": [assetId], "sever": [linkId], "patch": [vulnId]}.
+-- Nothing here touches live rows until committed_at is set.
+CREATE TABLE IF NOT EXISTS sandbox_scenarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  interventions TEXT NOT NULL,
+  committed_at TEXT,
+  committed_incident_id INTEGER REFERENCES incidents(id)
 );
 
 CREATE TABLE IF NOT EXISTS security_events (
