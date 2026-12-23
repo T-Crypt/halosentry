@@ -541,9 +541,14 @@ async function main() {
     "cleanup: ingest runs back to baseline",
     ((await admin.get("/api/ingest/runs")).json?.items ?? []).every((run) => baseline.runs.includes(run.id)),
   );
+  const endInc = (await analyst.get(`/api/incidents/${incId}`)).json;
   check(
     "cleanup: incident status restored",
-    (await analyst.get(`/api/incidents/${incId}`)).json?.status === incOriginalStatus,
+    endInc?.status === incOriginalStatus,
+  );
+  check(
+    "cleanup: no smoke-written timeline entries left",
+    !(endInc?.timeline ?? []).some((t) => t.summary.includes("Smoke test")),
   );
   check("cleanup: vuln status restored", (await analyst.get(`/api/vulns/${vulnId}`)).json?.status === vulnOriginalStatus);
 
