@@ -51,7 +51,7 @@ export function Layout() {
         <div className="hairline flex items-center gap-2.5 px-4 py-4">
           <Logo size={26} className="logo-pulse" />
           <div>
-            <div className="font-display text-[15px] font-bold tracking-[0.18em] text-snow">HALOSENTRY</div>
+            <div className="font-display wordmark text-[15px] font-bold tracking-[0.18em]">HALOSENTRY</div>
             <div className="text-[9px] tracking-[0.22em] text-faint uppercase">Command Center</div>
           </div>
         </div>
