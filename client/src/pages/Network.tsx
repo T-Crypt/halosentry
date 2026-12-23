@@ -1,16 +1,29 @@
-import { useState } from "react";
-import type { NodeDetail, TopologyPayload } from "@shared/types";
+import { useMemo, useState } from "react";
+import type { ForecastResult, NodeDetail, TopologyPayload } from "@shared/types";
 import { useApi } from "../lib/useApi";
 import { NetworkGraph } from "../components/NetworkGraph";
+import { Scrubber, useHorizonPlayer } from "../components/Scrubber";
 import { Drawer, ErrorState, PanelSkeleton, SeverityPill, Skeleton } from "../components/ui";
 import { KIND_COLOR, KIND_LABEL, STATUS_COLOR, VULN_STATUS_COLOR, VULN_STATUS_LABEL } from "../lib/constants";
-import { cvssColor, pct, timeAgo } from "../lib/format";
+import { cvssColor, likelihoodColor, pct, timeAgo } from "../lib/format";
 import { PageContainer } from "../components/Layout";
 
 export function Network() {
   const { data, loading, error, reload } = useApi<TopologyPayload>("/network/topology");
+  const forecast = useApi<ForecastResult>("/forecast");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [highlightSuspicious, setHighlightSuspicious] = useState(true);
+
+  const max = forecast.data?.horizon_hours ?? 72;
+  const player = useHorizonPlayer(max);
+  const hour = Math.min(player.hour, max);
+  const step = forecast.data?.steps[hour];
+
+  const likelihood = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const node of forecast.data?.nodes ?? []) map.set(node.id, node.series[hour] ?? 0);
+    return map;
+  }, [forecast.data, hour]);
 
   const suspicious = data?.links.filter((l) => l.suspicious).length ?? 0;
   const threatened = data?.nodes.filter((n) => n.threat.level !== "none").length ?? 0;
@@ -38,6 +51,33 @@ export function Network() {
         </div>
       </div>
 
+      {/* horizon scrubber: drives node tinting and the readouts below */}
+      <div className="panel px-4 py-2.5">
+        {forecast.error && <ErrorState message={forecast.error} onRetry={forecast.reload} />}
+        {!forecast.data && !forecast.error && <Skeleton className="h-6 w-full" />}
+        {forecast.data && step && (
+          <div className="flex flex-col gap-2">
+            <Scrubber
+              hour={hour}
+              max={max}
+              onChange={(h) => {
+                player.setPlaying(false);
+                player.setHour(h);
+              }}
+              playing={player.playing}
+              onTogglePlay={() => player.setPlaying((p) => !p)}
+            />
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+              <TopoStat label={`Likely compromised T+${hour}h`} value={`${step.likely_compromised} / ${forecast.data.asset_count}`} color={step.likely_compromised > 0 ? "#ff4d6d" : undefined} />
+              <TopoStat label="Expected compromised" value={step.expected_compromised.toFixed(1)} />
+              <TopoStat label="Critical infra risk" value={step.critical_infra.toFixed(2)} color={step.critical_infra > 1 ? "#fb923c" : undefined} />
+              <TopoStat label="Projected posture" value={step.posture.toFixed(1)} />
+              <span className="ml-auto hidden text-[10px] text-faint lg:block">Node fill and rings show projected compromise likelihood; a ring means at or above 50%.</span>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* graph */}
       <div className="panel relative min-h-0 flex-1 overflow-hidden">
         {error && <ErrorState message={error} onRetry={reload} />}
@@ -49,11 +89,13 @@ export function Network() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             highlightSuspicious={highlightSuspicious}
+            likelihood={likelihood}
+            forecastHour={hour}
           />
         )}
       </div>
 
-      <NodeInspector id={selectedId} onClose={() => setSelectedId(null)} onSelect={setSelectedId} />
+      <NodeInspector id={selectedId} onClose={() => setSelectedId(null)} onSelect={setSelectedId} likelihood={likelihood.get(selectedId ?? -1)} hour={hour} />
     </PageContainer>
   );
 }
@@ -69,7 +111,19 @@ function TopoStat({ label, value, color }: { label: string; value: string; color
   );
 }
 
-function NodeInspector({ id, onClose, onSelect }: { id: number | null; onClose: () => void; onSelect: (id: number) => void }) {
+function NodeInspector({
+  id,
+  onClose,
+  onSelect,
+  likelihood,
+  hour,
+}: {
+  id: number | null;
+  onClose: () => void;
+  onSelect: (id: number) => void;
+  likelihood?: number;
+  hour: number;
+}) {
   const path = id !== null ? `/network/nodes/${id}` : null;
   const { data, loading, error } = useApi<NodeDetail>(path);
 
@@ -102,6 +156,9 @@ function NodeInspector({ id, onClose, onSelect }: { id: number | null; onClose: 
                 risk {data.node.risk_score.toFixed(0)}
               </Tag>
               {data.node.internet_facing && <Tag color="#5b9dff">internet-facing</Tag>}
+              {likelihood !== undefined && likelihood > 0.02 && (
+                <Tag color={likelihoodColor(likelihood)}>{`projected T+${hour}h ${pct(likelihood)}`}</Tag>
+              )}
               {data.node.threat.level !== "none" && (
                 <Tag color={data.node.threat.level === "critical" ? "#ff4d6d" : data.node.threat.level === "elevated" ? "#fb923c" : "#f5c542"}>
                   {data.node.threat.label}

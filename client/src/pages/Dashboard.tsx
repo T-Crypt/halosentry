@@ -4,6 +4,7 @@ import { useApi } from "../lib/useApi";
 import { num, timeAgo } from "../lib/format";
 import { Panel, PanelSkeleton, ErrorState, SeverityPill, Delta, Dot } from "../components/ui";
 import { PostureGauge } from "../components/charts/PostureGauge";
+import { ForecastPanel } from "../components/ForecastPanel";
 import { ThreatTimeline } from "../components/charts/ThreatTimeline";
 import { RiskDonut } from "../components/charts/RiskDonut";
 import { TrendChart } from "../components/charts/TrendChart";
@@ -69,6 +70,8 @@ export function Dashboard() {
               trend={data.posture.trend_30d}
             />
           </Panel>
+
+          <ForecastPanel />
 
           <Panel
             title="Threat activity"

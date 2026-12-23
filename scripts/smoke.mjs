@@ -301,6 +301,30 @@ async function main() {
   r = await admin.get("/api/ingest/runs");
   check("ingest runs listed", r.status === 200 && (r.json?.items?.length ?? 0) >= 4);
 
+  // --- contagion forecast ---
+  const stripGen = (o) => {
+    const { generated_at, ...rest } = o ?? {};
+    return rest;
+  };
+  r = await viewer.get("/api/forecast");
+  check("viewer can read forecast", r.status === 200 && Array.isArray(r.json?.steps));
+  const fc = r.json;
+  check("forecast grid is 73 hourly steps", fc?.steps?.length === 73);
+  check("forecast probabilities bounded", (fc?.nodes ?? []).every((n) => n.series.every((p) => p >= 0 && p <= 1)));
+  check("forecast posture bounded", (fc?.steps ?? []).every((s) => s.posture >= 0 && s.posture <= 100));
+  check(
+    "forecast blast radius monotone",
+    (fc?.steps ?? []).every((s, i, arr) => i === 0 || s.expected_compromised >= arr[i - 1].expected_compromised),
+  );
+  check(
+    "forecast posture non-increasing",
+    (fc?.steps ?? []).length > 1 && fc.steps[72].posture <= fc.steps[0].posture,
+  );
+  const fcAgain = await viewer.get("/api/forecast");
+  check("forecast deterministic across calls", JSON.stringify(stripGen(fc)) === JSON.stringify(stripGen(fcAgain.json)));
+  const fc24 = await viewer.get("/api/forecast?hours=24");
+  check("forecast honors hours param", fc24.json?.steps?.length === 25);
+
   // logout
   r = await analyst.post("/api/auth/logout");
   check("logout -> 204", r.status === 204);

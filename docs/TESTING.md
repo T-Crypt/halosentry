@@ -102,3 +102,26 @@ Smoke coverage, 13 new checks against a live server:
 - Viewer ingest 403, malformed XML 400, JSON ingest accepted, run history listed.
 
 Current totals: 29 unit tests, 85 smoke checks, all passing on Node v26.8.2.
+
+## Contagion forecast (added 2026-12-23)
+
+Unit coverage, `tests/forecast.test.ts` (13 invariant tests):
+
+- Determinism: two runs over the same input produce byte-identical results.
+- Bounds: every probability in [0,1], every posture in [0,100], blast counts within asset count.
+- Monotonicity under "unmitigated": compromise mass and per-node likelihood never shrink;
+  projected posture never climbs; projected incidents never fall.
+- Empty graph: flat projection equal to the posture formula on zero inputs.
+- Isolated seeded node stays put without links; on a chain, compromise travels and decays with
+  distance.
+- Sensitivity: open critical vulnerabilities raise peak likelihood; suspicious or congested
+  links and lateral-movement techniques spread faster and farther; internet-facing assets seed
+  hotter.
+- Horizon grid: hourly points, `hours` parameter honored and clamped to 1-168.
+- Posture decay: projection starts below the live baseline and keeps falling over the horizon.
+
+Smoke coverage, 8 new checks against a live server: viewer-readable, 73-step hourly grid,
+bounded probabilities and posture, monotone blast radius, non-increasing posture, byte-identical
+responses across calls, and the `hours` parameter.
+
+Current totals: 42 unit tests, 93 smoke checks, all passing on Node v26.8.2.

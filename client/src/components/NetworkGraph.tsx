@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TopologyLink, TopologyNode } from "@shared/types";
 import { computeLayout } from "../lib/force";
 import { KIND_COLOR, KIND_LABEL, STATUS_COLOR } from "../lib/constants";
+import { likelihoodColor, pct } from "../lib/format";
 
 const VB_W = 1200;
 const VB_H = 900;
@@ -32,12 +33,17 @@ export function NetworkGraph({
   selectedId,
   onSelect,
   highlightSuspicious,
+  likelihood,
+  forecastHour,
 }: {
   nodes: TopologyNode[];
   links: TopologyLink[];
   selectedId: number | null;
   onSelect: (id: number | null) => void;
   highlightSuspicious: boolean;
+  /** Per-node projected compromise probability at the scrubbed hour. */
+  likelihood?: Map<number, number>;
+  forecastHour?: number | null;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [t, setT] = useState<Transform>({ x: 0, y: 0, k: 1 });
@@ -187,6 +193,7 @@ export function NetworkGraph({
   const focus = hoverId ?? selectedId;
   const neighborSet = focus !== null ? neighbors.get(focus) : undefined;
   const hoverNode = hoverId !== null ? byId.get(hoverId) : null;
+  const hoverLik = hoverNode ? (likelihood?.get(hoverNode.id) ?? 0) : 0;
 
   const dimmed = (id: number): boolean => {
     if (focus === null) return false;
@@ -267,6 +274,8 @@ export function NetworkGraph({
             const isSel = selectedId === n.id;
             const dim = dimmed(n.id);
             const r = n.kind === "external" ? 15 : 13;
+            const lik = likelihood?.get(n.id) ?? 0;
+            const likColor = likelihoodColor(lik);
             return (
               <g
                 key={n.id}
@@ -286,6 +295,10 @@ export function NetworkGraph({
                   style={{ transition: "stroke 140ms ease" }}
                 />
                 <circle r={r} fill="#101725" />
+                {lik > 0.02 && (
+                  <circle r={r} fill={likColor} opacity={0.14 + 0.5 * lik} style={{ transition: "opacity 160ms ease" }} />
+                )}
+                {lik >= 0.5 && <circle r={r + 8} fill="none" stroke={likColor} strokeWidth="1.4" opacity="0.85" />}
                 <Glyph kind={n.kind} color={color} />
                 {/* status dot */}
                 <circle cx={r * 0.75} cy={-r * 0.75} r="3.2" fill={STATUS_COLOR[n.status] ?? "#8b98ab"} stroke="#0b0f15" strokeWidth="1.4" />
@@ -328,6 +341,14 @@ export function NetworkGraph({
               <span className="text-faint">Risk</span>
               <span className="mono">{hoverNode.risk_score.toFixed(0)}/100</span>
             </div>
+            {hoverLik > 0.02 && (
+              <div className="flex justify-between gap-6">
+                <span className="text-faint">Projected T+{forecastHour ?? 0}h</span>
+                <span className="mono" style={{ color: likelihoodColor(hoverLik) }}>
+                  {pct(hoverLik)}
+                </span>
+              </div>
+            )}
             {hoverNode.threat.label && (
               <div className="mt-1 border-t border-edge pt-1" style={{ color: THREAT_RING[hoverNode.threat.level] }}>
                 {hoverNode.threat.label}
