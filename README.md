@@ -6,7 +6,8 @@
 
 HaloSentry is a self-contained security command center: a React single-page client over an Express
 API with SQLite persistence. Posture scoring, a live network topology, threat intelligence with
-MITRE ATT&CK mappings, a vulnerability inventory, an incident workflow and scan ingestion. Every
+MITRE ATT&CK mappings, a vulnerability inventory, an incident workflow, scan ingestion and a
+predictive contagion model. Every
 number on screen comes from the database through the API. Seeded data is synthetic and labeled.
 
 The entire application was built by Qwen4-35B-A3B Q6_K. One local model, one RTX 4090, no frontier
@@ -118,6 +119,23 @@ curl -b jar.txt -X POST localhost:8090/api/ingest/scan \
 The Ingest page accepts a file upload or pasted output. Nmap XML (`nmap -oX`) and a structured
 JSON format are both supported; `docs/API.md` documents the JSON shape and what an import writes.
 
+## Predictive contagion
+
+The topology is not a snapshot. HaloSentry runs a deterministic contagion model over the live
+asset graph: open incidents seed compromise, unpatched vulnerabilities and internet exposure set
+how easily a host falls, topology links carry how fast it travels, and active threat campaigns
+contribute MITRE technique pressure. Over a 0-72 hour horizon with nothing mitigated, the model
+projects per-node compromise likelihood, blast radius and posture decay.
+
+The Network page carries a horizon scrubber: node fill and rings show projected likelihood at
+the scrubbed hour, a ring means at or above 50%. The dashboard's "Projected contagion" panel
+scrubs the same horizon: posture decay against blast radius, with readouts at the cursor. All
+invariants (bounds, monotonicity, determinism) are covered by unit and smoke tests.
+
+```bash
+curl -b jar.txt 'localhost:8090/api/forecast?hours=72'
+```
+
 Demo accounts. The login page has buttons that fill them in.
 
 | Role | Username | Password | Can |
@@ -130,8 +148,8 @@ Demo accounts. The login page has buttons that fill them in.
 
 ```bash
 npm run typecheck   # tsc across client, server and tests
-npm run test:unit   # 29 unit tests: posture formula, validators, force layout, scan parsing
-npm test            # 85-check API smoke test against a running server
+npm run test:unit   # 42 unit tests: posture, validators, force layout, scan parsing, contagion invariants
+npm test            # 93-check API smoke test against a running server
 node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 

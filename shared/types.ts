@@ -313,6 +313,52 @@ export interface IncidentDetail extends IncidentSummary {
   actions: IncidentAction[];
 }
 
+// --- contagion forecast ---
+
+export interface ForecastStep {
+  hour: number;
+  /** Sum of per-node compromise probabilities: expected compromised assets. */
+  expected_compromised: number;
+  /** Assets at or above 50% likelihood. */
+  likely_compromised: number;
+  /** Probability-weighted criticality of infrastructure nodes. */
+  critical_infra: number;
+  /** Incidents open now plus projected new ones from the blast radius. */
+  projected_incidents: number;
+  /** Posture score if the projected state were live today. */
+  posture: number;
+}
+
+export interface ForecastNodeSeries {
+  id: number;
+  hostname: string;
+  ip: string;
+  kind: AssetKind;
+  p0: number;
+  pmax: number;
+  /** Compromise probability per hour, index = hour. */
+  series: number[];
+}
+
+export interface ForecastTtpSummary {
+  active_campaigns: number;
+  external: number;
+  lateral: number;
+  impact: number;
+  pressure: number;
+}
+
+export interface ForecastResult {
+  generated_at: string;
+  horizon_hours: number;
+  asset_count: number;
+  /** Live posture score and expected compromised mass at t=0, before projection. */
+  baseline: { posture: number; expected_compromised: number };
+  ttps: ForecastTtpSummary;
+  steps: ForecastStep[];
+  nodes: ForecastNodeSeries[];
+}
+
 // --- scan ingestion ---
 
 export interface IngestRun {

@@ -14,6 +14,7 @@ import { vulnsRouter } from "./routes/vulns.js";
 import { incidentsRouter } from "./routes/incidents.js";
 import { eventsRouter } from "./routes/events.js";
 import { ingestRouter } from "./routes/ingest.js";
+import { forecastRouter } from "./routes/forecast.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -48,6 +49,7 @@ api.use("/vulns", vulnsRouter);
 api.use("/incidents", incidentsRouter);
 api.use("/events", eventsRouter);
 api.use("/ingest", ingestRouter);
+api.use("/forecast", forecastRouter);
 api.use("/users", requireAuth, requireRoleAdmin, usersRouter);
 api.use("/audit", requireAuth, requireRoleAdmin, auditRouter);
 app.use("/api", api);

@@ -51,3 +51,29 @@ export function cvssColor(score: number): string {
   if (score >= 4) return "#f5c542";
   return "#38bdf8";
 }
+
+/**
+ * Color for a projected compromise likelihood, 0-1: cyan while safe, amber
+ * around the 50% blast-radius threshold, red once projected compromised.
+ */
+export function likelihoodColor(p: number): string {
+  const t = Math.min(1, Math.max(0, p));
+  const stops: Array<[number, [number, number, number]]> = [
+    [0, [34, 211, 238]],
+    [0.5, [251, 191, 36]],
+    [1, [255, 77, 109]],
+  ];
+  let lo = stops[0];
+  let hi = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (t >= stops[i][0] && t <= stops[i + 1][0]) {
+      lo = stops[i];
+      hi = stops[i + 1];
+      break;
+    }
+  }
+  const span = hi[0] - lo[0] || 1;
+  const k = (t - lo[0]) / span;
+  const [r, g, b] = lo[1].map((c, i) => Math.round(c + (hi[1][i] - c) * k));
+  return `rgb(${r}, ${g}, ${b})`;
+}

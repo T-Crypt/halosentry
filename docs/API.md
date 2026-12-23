@@ -139,6 +139,33 @@ What an import writes:
 Posture, KPIs and topology recompute from the database on the next read, so the dashboard
 reflects an import immediately.
 
+## Contagion forecast
+
+| Method | Path | Roles | Notes |
+| --- | --- | --- | --- |
+| GET | `/forecast?hours=` | any | Deterministic 0-72h contagion projection over the live asset graph. `hours` clamps to 1-168, default 72; the grid is hourly |
+
+The response carries:
+
+- `steps[]`: one point per hour with `expected_compromised` (sum of per-node compromise
+  probabilities), `likely_compromised` (assets at or above 50%), `critical_infra`
+  (probability-weighted criticality of infrastructure), `projected_incidents` and `posture`
+  (the live posture formula applied to projected inputs, plus a capped deduction for expected
+  compromised mass so the curve decays even when the formula's deductions saturate).
+- `nodes[]`: per-asset `p0`, `pmax` and the hourly `series[]` of compromise probability.
+- `baseline`: the live posture score and expected compromised mass before projection.
+- `ttps`: campaign counts and the technique mix (external access, lateral movement, impact) that
+  seeds susceptibility and link weights.
+
+Model inputs, all from live rows: open incidents seed per-asset likelihood; unpatched
+vulnerabilities, internet exposure and degraded state set susceptibility; topology links carry
+transmission weight (utilization, suspicious flag, vpn/internet kind); active or contained
+threat campaigns contribute MITRE technique pressure. There is no randomness and no recovery
+term: the horizon answers "if left unmitigated".
+
+The topology view scrubs per-node likelihood; the dashboard panel scrubs projected posture decay
+and blast radius.
+
 ## Examples
 
 ```bash

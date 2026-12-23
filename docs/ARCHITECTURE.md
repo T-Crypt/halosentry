@@ -99,6 +99,24 @@ stable and `incident_assets`, `asset_vulnerabilities` and incident timelines sur
 Schema additions ride `CREATE TABLE IF NOT EXISTS` in `schema.sql`; added columns use a guarded
 `ALTER TABLE` in `server/db.ts`, so an existing database migrates on boot.
 
+### Contagion forecast: discrete-time, strongest-path, no randomness
+
+`server/forecast.ts` is a pure module over database rows. Each hour, a node's compromise
+probability grows by `rate * max(neighbour weights * their probability) * (1 - P)`: the
+strongest path wins, so a node falls because of its worst neighbour and the curve stays bounded
+and explainable. Seeds come from open incidents; susceptibility from unpatched vulnerabilities,
+internet exposure and degraded state; link weight from utilization, the suspicious flag and
+vpn/internet kind; MITRE technique pressure from active or contained campaigns widens lateral
+reach and seeds internet-facing hosts hotter.
+
+Two decisions worth naming. Inflow is `max`, not a sum: summed neighbour pressure explodes on
+dense graphs and hides which link to cut. And the projected posture reuses `computePosture()`
+with projected inputs, plus one capped deduction for expected compromised mass: the live formula's
+own deductions saturate on unhealthy deployments, and without the extra term the decay curve
+would be flat exactly where analysts need to see it. Everything is deterministic, so the smoke
+test can assert two calls return identical bytes and the unit tests can assert the invariants
+(bounds, monotone blast, non-climbing posture, distance decay).
+
 ## Frontend structure
 
 ```
@@ -155,3 +173,7 @@ State handling notes:
    vulnerability and incident status changes with before/after values). Per-incident narrative
    history lives in `incident_timeline`. A production deployment would ship both to an external
    SIEM rather than keeping them in the app database.
+8. **Forecast coefficients are hand-set, not fitted.** The contagion model trades calibration for
+   explainability: every rate, seed weight and link weight is a constant in `server/forecast.ts`.
+   Projections are relative risk ranking over a fixed horizon, not calibrated probabilities; a
+   version that learned coefficients would need observed outbreak data the schema does not keep.
