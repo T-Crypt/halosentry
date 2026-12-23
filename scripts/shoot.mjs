@@ -1,12 +1,13 @@
 // UI inspection script: logs in and captures screenshots of every page.
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import path from "node:path";
 
 const require = createRequire("/home/tcrypt/.local/share/web-shot/");
 const { chromium } = require("playwright-core");
 
-const BASE = "http://127.0.0.1:8090";
-const OUT = "/tmp/aegis/shots";
+const BASE = process.env.AEGIS_BASE ?? "http://127.0.0.1:8090";
+const OUT = path.resolve(import.meta.dirname, "..", "shots");
 fs.mkdirSync(OUT, { recursive: true });
 
 const errors = [];
@@ -35,7 +36,7 @@ await shoot(page, "00-login");
 
 // login as admin
 await page.fill('input[autocomplete="username"]', "admin");
-await page.fill('input[autocomplete="current-password"]', "aegis-admin");
+await page.fill('input[autocomplete="current-password"]', "halosentry-admin");
 await page.click('button[type="submit"]');
 await page.waitForURL(/\/$/, { timeout: 10000 });
 await page.waitForSelector("text=Security posture", { timeout: 10000 });
@@ -84,7 +85,7 @@ const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, d
 const mpage = await mctx.newPage();
 await mpage.goto(BASE, { waitUntil: "networkidle" });
 await mpage.fill('input[autocomplete="username"]', "viewer");
-await mpage.fill('input[autocomplete="current-password"]', "aegis-viewer");
+await mpage.fill('input[autocomplete="current-password"]', "halosentry-viewer");
 await mpage.click('button[type="submit"]');
 await mpage.waitForSelector("text=Security posture", { timeout: 10000 });
 await shoot(mpage, "10-mobile-dashboard", { wait: 1400, full: true });
