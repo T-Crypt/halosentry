@@ -117,6 +117,28 @@ would be flat exactly where analysts need to see it. Everything is deterministic
 test can assert two calls return identical bytes and the unit tests can assert the invariants
 (bounds, monotone blast, non-climbing posture, distance decay).
 
+### Counterfactual sandbox: fork by value, commit by transaction
+
+A scenario stores only its intervention ids (`server/schema.sql`, `sandbox_scenarios`). Every run
+rebuilds the forecast input from live rows and applies the interventions to a clone, so a scenario
+is a view of the world at run time, not a copy of it; staleness is detected at commit (409), when
+the ids must still exist, rather than guarded at fork time. Commit is the only sandbox write: one
+transaction applies quarantine/sever/patch, opens the incident with a timeline entry and one
+action per intervention, links the acted-on hosts through `incident_assets`, and marks the
+scenario committed. Nothing else in the app reads `sandbox_scenarios`.
+
+Recommendations are a sequential greedy over leverage (drop in expected compromised assets at
+T+72h), re-evaluated after each pick, because two interventions can cover the same path. The
+budget is uniform cost in responder-capacity units; only CVEs with a vendor patch are
+patch candidates. Greedy rather than exact knapsack: deterministic, explainable, and good enough
+for a console-sized candidate set.
+
+Reconciliation is a contract, not a coincidence: hour 0 of every projection is the live posture
+score by construction (`server/forecast.ts` special-cases hour 0), the live baseline uses the
+dashboard's distinct-row vulnerability counts, and the per-asset junction counts stay separate
+because the projection needs exposure mass per host. `tests/forecast.test.ts` and the smoke suite
+both assert gauge == forecast T+0 == sandbox baseline.
+
 ## Frontend structure
 
 ```
@@ -177,3 +199,6 @@ State handling notes:
    explainability: every rate, seed weight and link weight is a constant in `server/forecast.ts`.
    Projections are relative risk ranking over a fixed horizon, not calibrated probabilities; a
    version that learned coefficients would need observed outbreak data the schema does not keep.
+9. **Sandbox severing is destructive on commit.** A committed sever deletes the `network_links`
+   row with no undo; the audit log records it but restoring the link means re-adding it. Quarantine
+   and patch are reversible by hand (clear the flag, reopen the vulnerability).

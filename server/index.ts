@@ -15,6 +15,7 @@ import { incidentsRouter } from "./routes/incidents.js";
 import { eventsRouter } from "./routes/events.js";
 import { ingestRouter } from "./routes/ingest.js";
 import { forecastRouter } from "./routes/forecast.js";
+import { sandboxRouter } from "./routes/sandbox.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -50,6 +51,7 @@ api.use("/incidents", incidentsRouter);
 api.use("/events", eventsRouter);
 api.use("/ingest", ingestRouter);
 api.use("/forecast", forecastRouter);
+api.use("/sandbox", sandboxRouter);
 api.use("/users", requireAuth, requireRoleAdmin, usersRouter);
 api.use("/audit", requireAuth, requireRoleAdmin, auditRouter);
 app.use("/api", api);

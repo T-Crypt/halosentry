@@ -9,6 +9,7 @@ import { Vulnerabilities } from "./pages/Vulnerabilities";
 import { Incidents } from "./pages/Incidents";
 import { IncidentDetail } from "./pages/IncidentDetail";
 import { Ingest } from "./pages/Ingest";
+import { Sandbox } from "./pages/Sandbox";
 
 function Splash() {
   return (
@@ -35,6 +36,7 @@ function Shell() {
         <Route path="incidents" element={<Incidents />} />
         <Route path="incidents/:id" element={<IncidentDetail />} />
         <Route path="ingest" element={<Ingest />} />
+        <Route path="sandbox" element={<Sandbox />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -11,9 +11,11 @@ interface ThreatIndicatorRow {
   label: string | null;
 }
 
-interface AssetRow extends Asset {
+interface AssetRow extends Omit<Asset, "quarantined"> {
   open_vulns: number;
   open_critical_vulns: number;
+  /** Raw column; mapped to a boolean before it leaves the route. */
+  quarantined: number;
 }
 
 interface ConnectionRow {
@@ -85,6 +87,7 @@ networkRouter.get(
     const nodes: TopologyNode[] = rows.map((r) => ({
       ...r,
       internet_facing: Boolean(r.internet_facing),
+      quarantined: Boolean(r.quarantined),
       threat: threatIndicator(db, r.id),
     }));
 
@@ -113,7 +116,12 @@ networkRouter.get(
     const row = qGet<AssetRow>(db, `${ASSET_SELECT} WHERE a.id = ?`, id);
     if (!row) throw new AppError(404, "Node not found", "not_found");
 
-    const node: TopologyNode = { ...row, internet_facing: Boolean(row.internet_facing), threat: threatIndicator(db, id) };
+    const node: TopologyNode = {
+      ...row,
+      internet_facing: Boolean(row.internet_facing),
+      quarantined: Boolean(row.quarantined),
+      threat: threatIndicator(db, id),
+    };
 
     const connections = qAll<ConnectionRow>(
       db,

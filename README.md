@@ -6,8 +6,8 @@
 
 HaloSentry is a self-contained security command center: a React single-page client over an Express
 API with SQLite persistence. Posture scoring, a live network topology, threat intelligence with
-MITRE ATT&CK mappings, a vulnerability inventory, an incident workflow, scan ingestion and a
-predictive contagion model. Every
+MITRE ATT&CK mappings, a vulnerability inventory, an incident workflow, scan ingestion, a
+predictive contagion model and a counterfactual sandbox. Every
 number on screen comes from the database through the API. Seeded data is synthetic and labeled.
 
 The entire application was built by Qwen4-35B-A3B Q6_K. One local model, one RTX 4090, no frontier
@@ -136,6 +136,20 @@ invariants (bounds, monotonicity, determinism) are covered by unit and smoke tes
 curl -b jar.txt 'localhost:8090/api/forecast?hours=72'
 ```
 
+## Counterfactual sandbox
+
+Test containment before acting on it. The Sandbox page forks the live graph into a what-if
+scenario: quarantine hosts, sever links, patch CVEs, then run the same 72-hour model against the
+unmitigated baseline. Two charts show baseline against scenario; readouts carry the end-of-horizon
+deltas. A recommendation engine ranks the highest-leverage interventions under a responder
+capacity budget, and "Add top k" drops them into the scenario. Committing is the only write: it
+applies the interventions to live state and opens an incident response plan with one action per
+intervention. Viewers can run scenarios; only analysts and admins write.
+
+```bash
+curl -b jar.txt 'localhost:8090/api/sandbox/recommendations?budget=3&k=3'
+```
+
 Demo accounts. The login page has buttons that fill them in.
 
 | Role | Username | Password | Can |
@@ -148,8 +162,8 @@ Demo accounts. The login page has buttons that fill them in.
 
 ```bash
 npm run typecheck   # tsc across client, server and tests
-npm run test:unit   # 42 unit tests: posture, validators, force layout, scan parsing, contagion invariants
-npm test            # 93-check API smoke test against a running server
+npm run test:unit   # 52 unit tests: posture, validators, force layout, scan parsing, contagion invariants, sandbox
+npm test            # 107-check API smoke test against a running server
 node scripts/shoot.mjs   # screenshots into shots/ (optional; needs playwright-core, set WEB_SHOT_DIR/CHROME_PATH if defaults do not fit)
 ```
 

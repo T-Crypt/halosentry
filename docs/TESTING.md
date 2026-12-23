@@ -125,3 +125,30 @@ bounded probabilities and posture, monotone blast radius, non-increasing posture
 responses across calls, and the `hours` parameter.
 
 Current totals: 42 unit tests, 93 smoke checks, all passing on Node v26.8.2.
+
+## Counterfactual sandbox (added 2026-12-23)
+
+Unit coverage, `tests/sandbox.test.ts` (10 tests):
+
+- Empty intervention spec reproduces the baseline byte-for-byte; `applyInterventions` never
+  mutates its input.
+- Quarantine, sever and patch each land on the intended asset, link and vulnerability count.
+- Quarantining the seed shrinks expected compromised mass at every hour; severing the bridge
+  isolates the far node; patching a critical CVE lowers that asset's peak likelihood.
+- T+0 posture equals the live baseline to the digit even with seeded mass.
+- Recommendations are deterministic, respect budget and k, rank sequentially, and applying them
+  beats the unmitigated baseline at T+72h.
+- Quarantining every asset pins the blast near the seed.
+
+The forecast suite gained a reconciliation test: `steps[0].posture === baseline.posture`, because
+the dashboard gauge, the forecast's first point and the sandbox baseline must agree.
+
+Smoke coverage, 14 new checks against a live server: viewer read-only on scenarios, analyst
+create, both curves returned with a 73-step grid, T+0 reconciliation against the baseline and
+against `GET /api/dashboard/summary`, blast shrink under quarantine, budget and k honored,
+commit creating an incident with actions and timeline, second commit 409, the live asset showing
+`quarantined` after commit, and viewer commit 403. The smoke re-run on the same database is
+clean: the incident-detail checks pick an incident that carries assets rather than the newest
+committed plan.
+
+Current totals: 52 unit tests, 107 smoke checks, all passing on Node v26.8.2.

@@ -171,7 +171,16 @@ async function main() {
   // incidents
   r = await analyst.get("/api/incidents?limit=5");
   check("incidents list 200", r.status === 200 && r.json?.items?.length > 0);
-  const incId = r.json.items[0].id;
+  // Pick an incident that actually carries assets: a committed sandbox plan
+  // creates incidents without them and may sort first.
+  let incId = r.json.items[0].id;
+  for (const item of r.json.items.slice(0, 5)) {
+    const probe = await analyst.get(`/api/incidents/${item.id}`);
+    if ((probe.json?.assets?.length ?? 0) > 0) {
+      incId = item.id;
+      break;
+    }
+  }
   r = await analyst.get(`/api/incidents/${incId}`);
   check("incident detail 200", r.status === 200);
   check("incident timeline present", r.json?.timeline?.length > 0);
@@ -324,6 +333,69 @@ async function main() {
   check("forecast deterministic across calls", JSON.stringify(stripGen(fc)) === JSON.stringify(stripGen(fcAgain.json)));
   const fc24 = await viewer.get("/api/forecast?hours=24");
   check("forecast honors hours param", fc24.json?.steps?.length === 25);
+
+  // --- counterfactual sandbox ---
+  r = await viewer.get("/api/sandbox/scenarios");
+  check("viewer can list scenarios", r.status === 200 && Array.isArray(r.json?.items));
+  r = await viewer.post("/api/sandbox/scenarios", { name: "viewer write", interventions: {} });
+  check("viewer cannot create scenarios -> 403", r.status === 403);
+
+  const topoNow = await analyst.get("/api/network/topology");
+  const seedNode = (topoNow.json?.nodes ?? [])[0];
+  check("topology exposes quarantined flag", typeof seedNode?.quarantined === "boolean");
+
+  r = await analyst.post("/api/sandbox/scenarios", {
+    name: "smoke quarantine",
+    interventions: { quarantine: [seedNode.id], sever: [], patch: [] },
+  });
+  check("analyst creates scenario -> 201", r.status === 201 && r.json?.id > 0);
+  const scenId = r.json?.id;
+
+  r = await analyst.post("/api/sandbox/run", { interventions: { quarantine: [seedNode.id] }, hours: 72 });
+  const run1 = r.json;
+  check("sandbox run returns both curves", r.status === 200 && run1?.baseline_steps?.length === 73 && run1?.scenario_steps?.length === 73);
+  check(
+    "sandbox T+0 reconciles with live gauge",
+    run1?.baseline_steps?.[0]?.posture === run1?.baseline?.posture,
+  );
+  const dash = await analyst.get("/api/dashboard/summary");
+  check(
+    "forecast T+0 equals dashboard posture",
+    fc.steps[0].posture === dash.json?.posture?.score,
+  );
+  check(
+    "quarantining the seed shrinks the blast",
+    run1?.delta?.expected_at_end <= 0 &&
+      run1.scenario_steps[72].expected_compromised <= run1.baseline_steps[72].expected_compromised,
+  );
+
+  r = await viewer.get("/api/sandbox/recommendations?budget=2&k=2");
+  check(
+    "recommendations respect budget and k",
+    r.status === 200 && (r.json?.items?.length ?? 99) <= 2 && (r.json?.items ?? []).every((it, i) => it.rank === i + 1),
+  );
+
+  r = await analyst.post(`/api/sandbox/scenarios/${scenId}/commit`);
+  check("analyst commits scenario -> 201", r.status === 201 && r.json?.incident_id > 0);
+  const incidentId = r.json?.incident_id;
+  r = await analyst.post(`/api/sandbox/scenarios/${scenId}/commit`);
+  check("second commit -> 409", r.status === 409);
+
+  const topoAfter = await analyst.get("/api/network/topology");
+  check(
+    "commit quarantines the live asset",
+    (topoAfter.json?.nodes ?? []).find((n) => n.id === seedNode.id)?.quarantined === true,
+  );
+  const inc = await analyst.get(`/api/incidents/${incidentId}`);
+  check(
+    "committed plan carries an incident with actions",
+    inc.status === 200 && (inc.json?.actions?.length ?? 0) >= 1 && (inc.json?.timeline?.length ?? 0) >= 1,
+  );
+
+  r = await analyst.post("/api/sandbox/scenarios", { name: "viewer commit attempt", interventions: {} });
+  const scen2 = r.json?.id;
+  r = await viewer.post(`/api/sandbox/scenarios/${scen2}/commit`);
+  check("viewer cannot commit -> 403", r.status === 403);
 
   // logout
   r = await analyst.post("/api/auth/logout");

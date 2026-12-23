@@ -11,6 +11,7 @@ const NAV = [
   { to: "/vulnerabilities", label: "Vulnerabilities", icon: IconBug },
   { to: "/incidents", label: "Incidents", icon: IconFlag },
   { to: "/ingest", label: "Ingest", icon: IconImport },
+  { to: "/sandbox", label: "Sandbox", icon: IconFlask },
 ];
 
 const TITLES: Record<string, { title: string; subtitle: string }> = {
@@ -20,6 +21,7 @@ const TITLES: Record<string, { title: string; subtitle: string }> = {
   "/vulnerabilities": { title: "Vulnerability Management", subtitle: "CVE inventory with risk prioritization" },
   "/incidents": { title: "Incident Center", subtitle: "Investigation workflow, evidence and remediation" },
   "/ingest": { title: "Scan Ingestion", subtitle: "Import real host, service and vulnerability findings" },
+  "/sandbox": { title: "Counterfactual Sandbox", subtitle: "Fork the live graph, test containment, commit what works" },
 };
 
 export function Layout() {
@@ -230,6 +232,16 @@ function IconImport({ active }: { active: boolean }) {
       <path d="M12 3v10" />
       <path d="m8 9 4 4 4-4" />
       <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </svg>
+  );
+}
+
+function IconFlask({ active }: { active: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={navCls(active)}>
+      <path d="M10 3v6L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18L14 9V3" />
+      <path d="M8 3h8" />
+      <path d="M7 15h10" />
     </svg>
   );
 }
